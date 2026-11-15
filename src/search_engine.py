@@ -11,12 +11,12 @@ class SearchEngine:
         self.vector_store = VectorStore()
 
     def semantic_search(self, query: str, limit=3):
-        query_vector = self.embedder.embed_chunks([query])[0]
-        results = self.vector_store.search(query_vector, limit=20)
+        vector_results = self.vector_store.search(self.embedder.embed_chunks([query])[0], limit=20)
+        filename_results = self.sqlite_store.search_files(query, limit=20)
 
         file_results = {}
 
-        for result in results:
+        for result in vector_results:
             file_path = result["file_path"]
             semantic_score = self._normalize_semantic(result["_distance"])
 
@@ -25,7 +25,36 @@ class SearchEngine:
 
             file_results[file_path].append(semantic_score)
 
-        print("FILE RESULTS:", file_results)
+        filename_scores = [result[2] for result in filename_results]
+        normalized_filename_scores = self._normalize_bm25(filename_scores)
+
+        filename_map = {}
+
+        for result, normalized_score in zip(filename_results, normalized_filename_scores):
+            filename_map[result[0]] = normalized_score
+
+        candidate_files = set(file_results.keys()) | set(filename_map.keys())
+
+        ranked_files = []
+
+        for file_path in candidate_files:
+            chunk_scores = file_results.get(file_path, [])
+
+            semantic = max(chunk_scores) if chunk_scores else 0.0
+            filename = filename_map.get(file_path, 0.0)
+
+            mtime = self.sqlite_store.get_file_mtime(file_path)
+            recency = self._recency_score(mtime) if mtime is not None else 0.0
+
+            multi_chunk = self._multi_chunk_score(chunk_scores)
+
+            relevance = self._semantic_relevance(semantic, filename, recency, multi_chunk)
+
+            ranked_files.append((file_path, relevance))
+
+        ranked_files.sort(key=lambda result: result[1], reverse=True)
+
+        return [result[0] for result in ranked_files[:limit]]
 
     def keyword_search(self, query: str, limit=3):
         results = self.sqlite_store.search(query,limit=20)
