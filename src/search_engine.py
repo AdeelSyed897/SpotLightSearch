@@ -1,6 +1,7 @@
 from src.embedder import Embedder
 from src.sqlite_store import SQLiteStore
 from src.vector_store import VectorStore
+from pathlib import Path
 import time
 import math
 
@@ -49,6 +50,15 @@ class SearchEngine:
             multi_chunk = self._multi_chunk_score(chunk_scores)
 
             relevance = self._semantic_relevance(semantic, filename, recency, multi_chunk)
+
+            print(
+                Path(file_path).name,
+                "semantic:", round(semantic, 3),
+                "filename:", round(filename, 3),
+                "recency:", round(recency, 3),
+                "multi:", round(multi_chunk, 3),
+                "final:", round(relevance, 3)
+            )
 
             ranked_files.append((file_path, relevance))
 
