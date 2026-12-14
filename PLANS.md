@@ -114,7 +114,14 @@ Before implementing from this document, inspect the current
 7.  Implement/finish the CLI top-three selection UX: display top three
     filenames; Enter opens #1; `2` opens #2; `3` opens #3.
 8.  Implement complete file-removal behavior across SQLite metadata/FTS
-    storage and LanceDB.
+    storage and LanceDB. Also handle files that become empty on re-indexing.
+    SQLite clears the old chunks, but `VectorStore.add_chunks()` returns
+    early for an empty list, leaving stale vectors. The indexer then saves
+    the new modification time, so future scans skip the file.
+
+    Regression test: index a nonempty text file, empty it, and re-index it.
+    Verify that no content chunks or vectors remain, the filename and updated
+    modification time are preserved, and the next scan skips the unchanged file.
 9.  After ranking and deletion behavior are stable, add
     Watchdog/FSEvents filesystem monitoring.
 10. Test continuous indexing against a larger real-world directory and
