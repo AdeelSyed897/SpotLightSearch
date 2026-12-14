@@ -284,10 +284,9 @@ contain more chunks.
 Filename retrieval uses SQLite FTS5 BM25 and normalizes scores before
 combining them with other signals.
 
-The current relative min-max normalization has an identified edge case:
-the weakest returned filename match can become `0.0`, making it
-indistinguishable from no filename match. This is active work.
-
+Divide each negative BM25 score by the most negative score. The best
+match receives 1.0, weaker matches retain positive scores, and missing
+matches receive 0.0. An empty result set yields no scores.
 ### Recency Score
 
 Recency uses exponential decay with a 180-day half-life.
@@ -308,10 +307,12 @@ threshold.
 
 ### Experimental Semantic Weights
 
-    semantic      0.55
-    filename      0.20
-    recency       0.15
-    multi-chunk   0.10
+    base = 0.55 * semantic + 0.20 * filename + 0.10 * multi_chunk
+    relevance = base * (1 + 0.15 * recency)
+
+Recency decays with a 180-day half-life. A new file gets a 15% boost,
+a 180-day-old file gets 7.5%, and a file with no modification time gets
+no boost. Scaling the bonus by base relevance keeps a zero score at zero.
 
 These weights are experimental and should be tuned from observed search
 quality.
@@ -353,15 +354,19 @@ because semantic similarity currently outweighs filename relevance.
 Strong/exact filename matches may need special treatment rather than
 merely increasing the global filename coefficient.
 
-### Filename Normalization
+### Filename normalization (resolved)
 
-A filename containing the query term can still normalize to `0.0` if it
-is the weakest returned filename match.
+Min-max normalization gave the weakest filename match the same score as
+a missing match. Dividing each negative BM25 score by the best score
+preserves positive evidence. For `:maplecrest`, all three matching
+filenames now outrank `Rental Summary.txt` despite identical content.
 
-The system therefore currently conflates: - no filename match, - weakest
-returned filename match.
+### Recency in `:birchwood`
 
-Investigate this before broadly retuning weights.
+With additive recency, the newer `Development Review.txt` displaced
+`Meeting Notes C.txt` despite weaker semantic similarity and no strong
+chunks. The proportional boost keeps all three identical meeting notes
+in the top three, ordered from newest to oldest.
 
 ## CLI Direction
 

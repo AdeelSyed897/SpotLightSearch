@@ -32,10 +32,12 @@ should be addressed before moving on.
 
 ## Current Semantic Ranking
 
-Current experimental weighting: - Semantic similarity: `0.55` - Filename
-relevance: `0.20` - Recency: `0.15` - Multi-chunk evidence: `0.10`
+    base = 0.55 * semantic + 0.20 * filename + 0.10 * multi_chunk
+    relevance = base * (1 + 0.15 * recency)
 
-Recency uses exponential decay with a 180-day half-life.
+Recency decays with a 180-day half-life. A new file gets a 15% boost,
+a 180-day-old file gets 7.5%, and a file with no modification time gets
+no boost. Scaling the bonus by base relevance keeps a zero score at zero.
 
 Multi-chunk scoring rewards multiple strong semantic matches while
 capping the reward so very large files do not win merely because they
@@ -56,24 +58,21 @@ These results indicate that semantic retrieval, chunk grouping,
 multi-chunk evidence, recency, and final file-level sorting are
 functioning.
 
-### Issue 1: Filename BM25 Normalization
+### Filename normalization (resolved)
 
-Filename BM25 scores are currently normalized relative to the returned
-result set using min-max normalization.
+Min-max normalization gave the weakest filename match the same score as
+a missing match. Dividing each negative BM25 score by the best score
+preserves positive evidence. For `:maplecrest`, all three matching
+filenames now outrank `Rental Summary.txt` despite identical content.
 
-The weakest returned filename match can normalize to `0.0`, while a file
-that did not match the filename query at all also receives `0.0`.
+### Recency in `:birchwood`
 
-These are different states: 1. The filename did not match. 2. The
-filename matched but was the weakest returned filename match.
+With additive recency, the newer `Development Review.txt` displaced
+`Meeting Notes C.txt` despite weaker semantic similarity and no strong
+chunks. The proportional boost keeps all three identical meeting notes
+in the top three, ordered from newest to oldest.
 
-This behavior appeared in tests where filenames containing terms such as
-`resume` or `lease` could still receive a normalized filename score of
-`0.0`.
-
-Investigate this before simply changing ranking weights.
-
-### Issue 2: Strong Filename Evidence in Semantic Search
+### Issue 1: Strong Filename Evidence in Semantic Search
 
 The semantic query `:resume` showed that files literally named `Resume`
 could lose to semantically related files because semantic similarity
@@ -85,7 +84,7 @@ increasing the global filename weight may weaken semantic search.
 Consider special handling for strong filename matches rather than only
 increasing the filename coefficient.
 
-### Issue 3: Keyword File-Level Ranking
+### Issue 2: Keyword File-Level Ranking
 
 Keyword retrieval exists, but the full file-level keyword relevance
 pipeline still needs to be completed/validated.
@@ -101,19 +100,15 @@ Before implementing from this document, inspect the current
 
 ## Next Steps
 
-1.  Inspect the current implementation and reproduce filename-ranking
-    behavior with representative semantic queries.
-2.  Investigate/fix the filename BM25 normalization ambiguity before
-    changing weights.
-3.  Decide how strong/exact filename matches should influence semantic
+1.  Decide how strong/exact filename matches should influence semantic
     search.
-4.  Re-test semantic ranking with `:resume`, `:apartment lease`,
+2.  Re-test semantic ranking with `:resume`, `:apartment lease`,
     `:intradiem`, and a broader school/homework query.
-5.  Complete or validate the keyword file-level relevance pipeline.
-6.  Test keyword ranking with representative literal queries.
-7.  Implement/finish the CLI top-three selection UX: display top three
+3.  Complete or validate the keyword file-level relevance pipeline.
+4.  Test keyword ranking with representative literal queries.
+5.  Implement/finish the CLI top-three selection UX: display top three
     filenames; Enter opens #1; `2` opens #2; `3` opens #3.
-8.  Implement complete file-removal behavior across SQLite metadata/FTS
+6.  Implement complete file-removal behavior across SQLite metadata/FTS
     storage and LanceDB. Also handle files that become empty on re-indexing.
     SQLite clears the old chunks, but `VectorStore.add_chunks()` returns
     early for an empty list, leaving stale vectors. The indexer then saves
@@ -122,9 +117,9 @@ Before implementing from this document, inspect the current
     Regression test: index a nonempty text file, empty it, and re-index it.
     Verify that no content chunks or vectors remain, the filename and updated
     modification time are preserved, and the next scan skips the unchanged file.
-9.  After ranking and deletion behavior are stable, add
+7.  After ranking and deletion behavior are stable, add
     Watchdog/FSEvents filesystem monitoring.
-10. Test continuous indexing against a larger real-world directory and
+8. Test continuous indexing against a larger real-world directory and
     tune event filtering/debouncing based on observed behavior.
 
 ## Planned Filesystem Monitoring

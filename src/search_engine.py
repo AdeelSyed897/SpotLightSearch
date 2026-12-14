@@ -84,11 +84,16 @@ class SearchEngine:
         return unique
 
     def _semantic_relevance(self,semantic: float,filename: float,recency: float,multi_chunk: float) -> float:
-        return 0.55 * semantic + 0.20 * filename + 0.15 * recency + 0.10 * multi_chunk
+        base = 0.55 * semantic + 0.20 * filename + 0.10 * multi_chunk
+        return self._apply_recency_boost(base, recency)
 
     def _keyword_relevance(self, content: float, filename: float, recency: float, multi_chunk: float) -> float:
-        return 0.40 * content + 0.35 * filename + 0.15 * recency + 0.10 * multi_chunk
-    
+        base = 0.40 * content + 0.35 * filename + 0.10 * multi_chunk
+        return self._apply_recency_boost(base, recency)
+
+    def _apply_recency_boost(self, base: float, recency: float) -> float:
+        return base * (1 + 0.15 * recency)
+
     #convert into recency score with a exp decay
     def _recency_score(self, mtime_ns: int) -> float:
         current_time_ns = time.time_ns()
