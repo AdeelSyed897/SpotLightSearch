@@ -13,7 +13,7 @@ class SearchEngine:
 
     def semantic_search(self, query: str, limit=3):
         vector_results = self.vector_store.search(self.embedder.embed_chunks([query])[0], limit=20)
-        filename_results = self.sqlite_store.search_files(query, limit=20)
+        filename_map = self._filename_scores(query)
 
         file_results = {}
 
@@ -25,14 +25,6 @@ class SearchEngine:
                 file_results[file_path] = []
 
             file_results[file_path].append(semantic_score)
-
-        filename_scores = [result[2] for result in filename_results]
-        normalized_filename_scores = self._normalize_bm25(filename_scores)
-
-        filename_map = {}
-
-        for result, normalized_score in zip(filename_results, normalized_filename_scores):
-            filename_map[result[0]] = normalized_score
 
         candidate_files = set(file_results.keys()) | set(filename_map.keys())
 
@@ -67,21 +59,51 @@ class SearchEngine:
         return [result[0] for result in ranked_files[:limit]]
 
     def keyword_search(self, query: str, limit=3):
-        results = self.sqlite_store.search(query,limit=20)
+        query = query.strip()
+        if not query or limit <= 0:
+            return []
 
-        return self._unique_files([result[0] for result in results], limit)
+        # Quote filename punctuation that FTS5 would interpret as query syntax.
+        match_query = query
+        if any(not (c.isalnum() or c.isspace() or c == "_") for c in query) or query in {"OR", "AND", "NOT"}:
+            match_query = '"' + query.replace('"', '""') + '"'
+        results = self.sqlite_store.search(match_query, limit=20)
+        scores = self._normalize_bm25([row[3] for row in results])
+        filename_map = self._filename_scores(match_query, exact_name=query)
+        file_results = {path: [] for path in filename_map}
 
-    def _unique_files(self, paths: list[str], limit: int):
-        unique = []
+        for row, score in zip(results, scores):
+            file_results.setdefault(row[0], []).append(score)
 
-        for path in paths:
-            if path not in unique:
-                unique.append(path)
+        ranked_files = []
+        for path, chunk_scores in file_results.items():
+            content = max(chunk_scores, default=0.0)
+            filename = filename_map.get(path, 0.0)
+            mtime = self.sqlite_store.get_file_mtime(path)
+            recency = self._recency_score(mtime) if mtime is not None else 0.0
+            multi_chunk = self._multi_chunk_score(chunk_scores)
+            exact = self.sqlite_store.filename_matches(Path(path).name, query)
+            relevance = self._keyword_relevance(content, filename, recency, multi_chunk)
 
-            if len(unique) == limit:
-                break
+            print(
+                Path(path).name,
+                "exact:", exact,
+                "content:", round(content, 3),
+                "filename:", round(filename, 3),
+                "recency:", round(recency, 3),
+                "multi:", round(multi_chunk, 3),
+                "final:", round(relevance, 3)
+            )
 
-        return unique
+            ranked_files.append((path, relevance, exact))
+
+        ranked_files.sort(key=lambda result: (not result[2], -result[1], result[0]))
+        return [path for path, _, _ in ranked_files[:limit]]
+
+    def _filename_scores(self, query: str, exact_name=None) -> dict[str, float]:
+        results = self.sqlite_store.search_files(query, limit=20, exact_name=exact_name)
+        scores = self._normalize_bm25([row[2] for row in results])
+        return {row[0]: score for row, score in zip(results, scores)}
 
     def _semantic_relevance(self,semantic: float,filename: float,recency: float,multi_chunk: float) -> float:
         base = 0.55 * semantic + 0.20 * filename + 0.10 * multi_chunk

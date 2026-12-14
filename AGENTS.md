@@ -49,6 +49,10 @@ Read `docs/plan_context.md` before making architectural changes. Read
 -   `test_files/` is a local development corpus. Its individual files
     are not part of the application architecture.
 -   Root-level `test*.py` files are development/testing scripts.
+-   Prefix every local test script with `test`, including ranking experiments,
+    benchmarks, and fake file generators. Keep these scripts in the repository
+    root so `test*.py` matches them. Verify with `git check-ignore` and leave
+    them out of commits.
 -   `requirements.txt` contains Python dependencies.
 
 Do not modify generated data in `data/` unless the task specifically

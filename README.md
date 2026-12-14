@@ -26,7 +26,7 @@ python search.py
 | Input | What it does |
 | --- | --- |
 | `:apartment lease` | Search by meaning and include filename matches |
-| `"lease` | Search indexed text for the keyword `lease` |
+| `"lease` | Search filenames and indexed text for the keyword `lease` |
 | `:q` | Quit |
 
 The double quote is a prefix. You don't need a closing quote.

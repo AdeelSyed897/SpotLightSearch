@@ -86,17 +86,10 @@ increasing the filename coefficient.
 
 ### Issue 2: Keyword File-Level Ranking
 
-Keyword retrieval exists, but the full file-level keyword relevance
-pipeline still needs to be completed/validated.
-
-Intended keyword signals: - normalized content BM25 relevance, -
-normalized filename BM25 relevance, - recency, - multi-chunk evidence.
-
-Current intended experimental weighting: - Content BM25: `0.40` -
-Filename BM25: `0.35` - Recency: `0.15` - Multi-chunk evidence: `0.10`
-
-Before implementing from this document, inspect the current
-`search_engine.py`; code is the source of truth.
+Keyword search combines content and filename matches. Exact matches on the
+full filename or stem (case-insensitive) rank first. Within each group,
+rank by 0.40 content BM25, 0.35 filename BM25 and 0.10 multi-chunk evidence,
+then apply the shared proportional recency boost of up to 15%.
 
 ## Next Steps
 
@@ -104,10 +97,12 @@ Before implementing from this document, inspect the current
     search.
 2.  Re-test semantic ranking with `:resume`, `:apartment lease`,
     `:intradiem`, and a broader school/homework query.
-3.  Complete or validate the keyword file-level relevance pipeline.
+3.  Validate keyword ranking on a larger corpus.
 4.  Test keyword ranking with representative literal queries.
-5.  Implement/finish the CLI top-three selection UX: display top three
-    filenames; Enter opens #1; `2` opens #2; `3` opens #3.
+5.  Show only the top three filenames after submitting a search. Wait
+    for another keypress. Default to the most recently modified of the
+    displayed files so Enter opens it. Down Arrow selects the second or
+    third result, and Enter opens the selected file.
 6.  Implement complete file-removal behavior across SQLite metadata/FTS
     storage and LanceDB. Also handle files that become empty on re-indexing.
     SQLite clears the old chunks, but `VectorStore.add_chunks()` returns

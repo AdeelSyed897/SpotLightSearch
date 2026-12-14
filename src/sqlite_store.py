@@ -11,6 +11,7 @@ class SQLiteStore:
         db_path.parent.mkdir(parents=True, exist_ok=True)
 
         self.conn = sqlite3.connect(db_path)
+        self.conn.create_function("filename_matches", 2, self.filename_matches)
 
         self.conn.execute("""
             CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts
@@ -119,15 +120,25 @@ class SQLiteStore:
 
         return return_cursor.fetchall()
 
-    #search file names
-    def search_files(self, query: str, limit: int = 20):
-        cursor = self.conn.execute("""
+    @staticmethod
+    def filename_matches(name: str, query: str) -> bool:
+        return query.casefold() in (name.casefold(), Path(name).stem.casefold())
+
+    def search_files(self, query: str, limit: int = 20, exact_name=None):
+        # Apply keyword priority before LIMIT so tied partial matches cannot crowd out exact names.
+        order = "score"
+        params = [query]
+        if exact_name is not None:
+            order = "filename_matches(file_name, ?) DESC, score"
+            params.append(exact_name)
+        params.append(limit)
+        cursor = self.conn.execute(f"""
             SELECT file_path, file_name, bm25(files_fts) AS score
             FROM files_fts
             WHERE files_fts MATCH ?
-            ORDER BY score
+            ORDER BY {order}
             LIMIT ?
-        """, (query, limit))
+        """, params)
 
         return cursor.fetchall()
 
