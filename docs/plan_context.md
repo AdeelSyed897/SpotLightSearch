@@ -1,0 +1,417 @@
+# SpotLightSearch Project Context
+
+## Objective
+
+SpotLightSearch is a local file-search engine for macOS inspired by
+Spotlight.
+
+The goal is to provide traditional literal search and natural-language
+semantic search over local files without depending on a cloud search or
+embedding service.
+
+For example:
+
+    :apartment lease
+
+should be capable of finding an apartment lease based on its contents
+even when the exact phrase does not appear in the filename.
+
+The longer-term goal is to maintain indexes continuously as files are
+created, modified, moved, and deleted.
+
+## User-Facing Query Modes
+
+### Semantic Search
+
+Prefix: `:`
+
+Example: `:apartment lease`
+
+Uses vector retrieval from LanceDB followed by file-level ranking with
+multiple signals.
+
+### Keyword Search
+
+Prefix: `"`
+
+Example: `"lease`
+
+Uses SQLite FTS5 for literal content/filename retrieval and is intended
+to perform file-level ranking using literal relevance plus supporting
+signals.
+
+### Quit
+
+`:q` exits the CLI.
+
+Queries without a recognized prefix should not silently choose a mode.
+
+## High-Level Architecture
+
+    File
+      |
+      v
+    Parser
+      |
+      v
+    Chunker
+      |
+      v
+    Indexer
+      |
+      +----------------+
+      |                |
+      v                v
+    SQLite           LanceDB
+      |                |
+      +--------+-------+
+               |
+               v
+          SearchEngine
+               |
+               v
+            search.py
+
+Indexing/storage/search logic belongs in the core modules. CLI
+interaction and opening files belong in `search.py`.
+
+## Repository Layout
+
+### `src/`
+
+Core search-engine implementation: - `parser.py` - `chunker.py` -
+`embedder.py` - `indexer.py` - `sqlite_store.py` - `vector_store.py` -
+`search_engine.py`
+
+### `search.py`
+
+User-facing CLI entry point. It parses the query mode, calls
+`SearchEngine`, presents results, and owns file-opening behavior.
+
+### `data/`
+
+Generated persistent search data, including the SQLite database and
+LanceDB vector data. This is generated index state, not source code.
+
+### `test_files/`
+
+Sample PDFs/text files used as a development corpus. Individual files
+are not architecturally significant.
+
+### Root `test*.py` Files
+
+Development/testing scripts for individual components and integration
+behavior. They may eventually be reorganized, but that is not currently
+necessary.
+
+## Parser
+
+Supported: - `.txt` - `.md` - `.pdf`
+
+Python source files were deliberately removed from the supported set.
+
+Text/Markdown are read as UTF-8. PDF extraction uses `pypdf.PdfReader`
+with layout-oriented text extraction.
+
+Known limitations: - no OCR for scanned/image-only PDFs, - malformed
+PDFs may produce nonfatal `pypdf` warnings, - rotated text may not
+extract cleanly.
+
+## Chunking
+
+Current parameters: - 150 words per chunk, - 30-word overlap, - 120-word
+step.
+
+Overlap preserves context across chunk boundaries.
+
+## Embeddings
+
+Embeddings are generated locally with FastEmbed.
+
+Model: `BAAI/bge-small-en-v1.5`
+
+Dimension: `384`
+
+The design does not require Ollama or a remote embedding API.
+
+## SQLite Storage
+
+SQLite handles literal retrieval and indexing metadata.
+
+### `chunks_fts`
+
+FTS5 table for literal content search.
+
+Conceptual fields: - `chunk_id` (unindexed metadata) - `file_path`
+(unindexed metadata) - `chunk_index` (unindexed metadata) - `content`
+(indexed text)
+
+SQLite FTS5 `bm25()` uses lower/more-negative values as better matches.
+
+### `files_fts`
+
+FTS5 table for filename search.
+
+Conceptual fields: - `file_path` (unindexed) - `file_name` (indexed)
+
+Filename search is an internal ranking signal, not a third user-facing
+mode.
+
+### `indexed_files`
+
+Normal SQLite manifest table:
+
+    file_path TEXT PRIMARY KEY
+    mtime_ns INTEGER NOT NULL
+
+It lets the indexer skip files unchanged since their last successful
+indexing.
+
+## Vector Storage
+
+LanceDB stores semantic chunk vectors.
+
+Conceptual record fields: - `chunk_id` - `file_path` - `chunk_index` -
+`vector`
+
+Chunk text is not intentionally duplicated in LanceDB because content
+already exists in SQLite.
+
+Semantic retrieval uses cosine distance; lower distance is better.
+`SearchEngine` converts it to a higher-is-better score for ranking.
+
+## Stable Chunk IDs
+
+The Indexer generates canonical chunk IDs so SQLite and LanceDB receive
+the same identifier.
+
+IDs use deterministic UUID5 values derived from the resolved file path
+and chunk position.
+
+For Tier 2 sampling, IDs are based on the original sampled position.
+
+A deferred detail is that stored `chunk_index` values may not preserve
+the original sampled position in every storage path. This matters mainly
+if neighbor/context previews are later added.
+
+## Recursive Indexing
+
+Directory indexing recursively discovers files.
+
+Ignored directories include: - `.git` - `.venv` - `venv` -
+`node_modules` - `__pycache__`
+
+The implementation may still traverse some ignored paths before skipping
+them; optimize only if this becomes a measured problem.
+
+## Incremental Indexing
+
+The indexer compares a file's current nanosecond modification timestamp
+with the value in `indexed_files`.
+
+If they match, the file can be skipped.
+
+Store the new modification time only after successful indexing.
+
+This makes interrupted bulk indexing restartable. Content hashing is not
+currently used.
+
+## Large-File Tiering
+
+Large files can create disproportionate embedding/storage cost. During
+development, a dictionary/resource text file with roughly 321,000 words
+produced 2,676 chunks.
+
+### Tier 1
+
+`<= 250` chunks
+
+Index: - filename, - all content, - all embeddings.
+
+### Tier 2
+
+`251-1000` chunks
+
+Index: - filename, - 250 uniformly sampled chunks, - embeddings for
+those sampled chunks.
+
+Uniform sampling preserves coverage across the document.
+
+### Tier 3
+
+`> 1000` chunks
+
+Index: - filename only.
+
+Old content/vector records should be cleared if a previously smaller
+file becomes Tier 3.
+
+Tiering bounds indexing cost while preserving useful coverage. It is not
+currently based on extension/path heuristics.
+
+## Search Architecture
+
+Retrieval often happens at chunk level, but the user wants files.
+`SearchEngine` therefore retrieves candidates, groups evidence by file,
+calculates file-level signals, combines them into relevance, sorts
+files, and returns paths.
+
+`SearchEngine` should not ask which result to open or call macOS `open`;
+that belongs in `search.py`.
+
+## Semantic Search
+
+Initial retrieval: 1. semantic chunks from LanceDB, 2. literal filename
+matches from SQLite.
+
+Candidate files are the union of files found through semantic content
+and filename retrieval.
+
+Current file-level signals: - semantic similarity, - filename
+relevance, - recency, - multi-chunk evidence.
+
+### Semantic Score
+
+Cosine distance is converted conceptually with `1 - distance` and
+clamped to `[0, 1]`.
+
+The strongest matching chunk currently represents the primary semantic
+score, preventing large files from automatically winning because they
+contain more chunks.
+
+### Filename Score
+
+Filename retrieval uses SQLite FTS5 BM25 and normalizes scores before
+combining them with other signals.
+
+The current relative min-max normalization has an identified edge case:
+the weakest returned filename match can become `0.0`, making it
+indistinguishable from no filename match. This is active work.
+
+### Recency Score
+
+Recency uses exponential decay with a 180-day half-life.
+
+Approximately: - newly modified -\> near `1.0`, - 180 days -\> `0.5`, -
+one year -\> `0.25`.
+
+Recency should reorder similarly relevant files, not rescue irrelevant
+ones.
+
+### Multi-Chunk Evidence
+
+Rewards repeated strong evidence: - 0 strong chunks -\> `0.0` - 1 -\>
+`0.25` - 2 -\> `0.50` - 3 -\> `0.75` - 4+ -\> `1.0`
+
+A semantic score around `0.6` has been used as the strong-match
+threshold.
+
+### Experimental Semantic Weights
+
+    semantic      0.55
+    filename      0.20
+    recency       0.15
+    multi-chunk   0.10
+
+These weights are experimental and should be tuned from observed search
+quality.
+
+## Keyword Search
+
+Keyword search uses SQLite FTS5 content and filename retrieval.
+
+Intended signals: - content BM25, - filename BM25, - recency, -
+multi-chunk evidence.
+
+Experimental weights:
+
+    content       0.40
+    filename      0.35
+    recency       0.15
+    multi-chunk   0.10
+
+BM25 has no fixed global scale, so raw values need normalization before
+combining with other `0-1` signals.
+
+## Ranking Test Findings
+
+### `:apartment lease`
+
+The actual lease ranked above an unrelated semantic match, demonstrating
+useful semantic and multi-chunk behavior.
+
+### `:intradiem`
+
+`Intradiem - Offer.pdf` ranked strongly because semantic similarity,
+filename relevance, and repeated chunk evidence reinforced one another.
+
+### `:resume`
+
+Files literally named `Resume` could lose to semantically related files
+because semantic similarity currently outweighs filename relevance.
+
+Strong/exact filename matches may need special treatment rather than
+merely increasing the global filename coefficient.
+
+### Filename Normalization
+
+A filename containing the query term can still normalize to `0.0` if it
+is the weakest returned filename match.
+
+The system therefore currently conflates: - no filename match, - weakest
+returned filename match.
+
+Investigate this before broadly retuning weights.
+
+## CLI Direction
+
+Desired UX:
+
+    1. first-file.pdf
+    2. second-file.pdf
+    3. third-file.pdf
+
+    Open [Enter=1, 2, 3]:
+
+-   Enter opens #1.
+-   `2` opens #2.
+-   `3` opens #3.
+
+macOS opening can use `subprocess.run(["open", path])`.
+
+This belongs in `search.py`.
+
+## File Removal
+
+Continuous indexing requires deletion consistency.
+
+Removing a file must remove it from: - `chunks_fts`, - `files_fts`, -
+`indexed_files`, - LanceDB vectors.
+
+`VectorStore` has had file-removal support during development. Before
+filesystem monitoring, inspect current code to confirm SQLite and
+Indexer have coordinated removal behavior.
+
+## Planned Filesystem Monitoring
+
+After ranking and deletion behavior are stable, add Watchdog/FSEvents.
+
+Desired mapping: - create -\> index supported file, - modify -\>
+re-index supported file, - delete -\> remove from all indexes, - move
+-\> remove old path and index new path.
+
+Start as a normal Python process, not a LaunchAgent/daemon.
+
+Filter/debounce noisy macOS events based on observed behavior rather
+than assumptions.
+
+## Deferred Ideas
+
+Not current priorities: - OCR for scanned PDFs, - more file formats, -
+duplicate-content deduplication, - neighbor/context previews, -
+optimized ignored-directory traversal, - formal daemon/LaunchAgent
+setup, - large architectural refactors, - reorganizing all development
+scripts into a conventional test suite.
+
+Continue incrementally: understand a problem, make a focused change,
+test against real files, then move to the next layer.
