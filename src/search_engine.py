@@ -109,13 +109,12 @@ class SearchEngine:
         if not scores:
             return []
 
+        # FTS5 returns negative BM25 scores. Keep zero reserved for missing matches.
         best = min(scores)
-        worst = max(scores)
-
-        if best == worst:
+        if best == 0:
             return [1.0] * len(scores)
 
-        return [(worst - score) / (worst - best) for score in scores]
+        return [score / best for score in scores]
 
     def _multi_chunk_score(self, chunk_scores: list[float]) -> float:
         if not chunk_scores:
