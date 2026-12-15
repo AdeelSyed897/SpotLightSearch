@@ -201,8 +201,7 @@ Directory indexing recursively discovers files.
 Ignored directories include: - `.git` - `.venv` - `venv` -
 `node_modules` - `__pycache__`
 
-The implementation may still traverse some ignored paths before skipping
-them; optimize only if this becomes a measured problem.
+Directory discovery prunes these subdirectories before descending into them.
 
 ## Incremental Indexing
 
@@ -215,6 +214,20 @@ Store the new modification time only after successful indexing.
 
 This makes interrupted bulk indexing restartable. Content hashing is not
 currently used.
+
+### Directory progress and input failures
+
+Directory scans prune ignored subdirectories and collect supported paths
+before indexing. The live bar counts files processed, including unchanged
+files and failures. The final summary reports tier counts, chunks written,
+elapsed time, failed paths and skipped directories.
+
+Expected read and parsing errors leave the last successful version searchable.
+New unreadable files receive no index entries. Failed reads do not advance
+the stored timestamp, so subsequent scans retry them. Successful extraction
+of empty text clears old content and vectors while retaining the filename
+and updated timestamp. Model and storage errors stop the run. Writes across
+the two databases are not atomic.
 
 ## Large-File Tiering
 

@@ -23,6 +23,7 @@ class VectorStore:
             raise ValueError("Each chunk must have one chunk ID")
 
         if not chunks:
+            self.remove_file(file_path)
             return
 
         if any(len(vector) != 384 for vector in vectors):

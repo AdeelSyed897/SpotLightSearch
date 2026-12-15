@@ -12,6 +12,9 @@ should be addressed before moving on.
 
 ## Completed
 
+-   Directory indexing progress, per-file input failure reporting, and
+    retry on subsequent scans. Empty documents clear stale content and vectors.
+
 -   Interactive top-three filename selection with the highest-ranked
     result highlighted, selected path preview, arrow navigation, Enter
     to open, Escape to cancel, and optional `--debug` diagnostics.
@@ -104,14 +107,7 @@ then apply the shared proportional recency boost of up to 15%.
 3.  Validate keyword ranking on a larger corpus.
 4.  Test keyword ranking with representative literal queries.
 5.  Implement complete file-removal behavior across SQLite metadata/FTS
-    storage and LanceDB. Also handle files that become empty on re-indexing.
-    SQLite clears the old chunks, but `VectorStore.add_chunks()` returns
-    early for an empty list, leaving stale vectors. The indexer then saves
-    the new modification time, so future scans skip the file.
-
-    Regression test: index a nonempty text file, empty it, and re-index it.
-    Verify that no content chunks or vectors remain, the filename and updated
-    modification time are preserved, and the next scan skips the unchanged file.
+    storage and LanceDB.
 6.  After ranking and deletion behavior are stable, add
     Watchdog/FSEvents filesystem monitoring.
 7. Test continuous indexing against a larger real-world directory and
