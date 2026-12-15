@@ -12,6 +12,6 @@ class Embedder:
         if not chunks:
             return []
 
-        embeddings = self.model.embed(chunks)
+        embeddings = self.model.embed(chunks, batch_size=8)
 
         return [vector.tolist() for vector in embeddings]

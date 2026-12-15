@@ -40,6 +40,16 @@ Read `docs/plan_context.md` before making architectural changes. Read
 -   Favor understanding and discussion before large implementation
     changes.
 
+## Diagnostic Reports
+
+-   Lead with the main finding and recommended next step. For substantial
+    benchmarks, aim for 250–400 words unless more detail is requested.
+-   Preserve key measurements, comparisons, anomalies, and tradeoffs.
+    Distinguish measured results from hypotheses and state what remains unknown.
+-   Use a compact table when useful. Avoid repeating the same data in prose,
+    charts, and summaries. Explain the implications and propose one focused
+    next experiment with clear success criteria.
+
 ## Repository Layout
 
 -   `src/` contains the core search-engine implementation.
