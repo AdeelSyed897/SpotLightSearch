@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pypdf.errors import PyPdfError
+from pypdf.errors import DependencyError, PyPdfError
 from tqdm import tqdm
 
 from src.parser import SUPPORTED_EXTENSIONS, extract_text
@@ -91,7 +91,7 @@ class Indexer:
         # Only input errors are recoverable. Never hide a storage or model failure.
         try:
             text = extract_text(path)
-        except (PyPdfError, UnicodeDecodeError, FileNotFoundError, PermissionError,
+        except (PyPdfError, DependencyError, UnicodeDecodeError, FileNotFoundError, PermissionError,
                 IsADirectoryError, NotADirectoryError) as error:
             return _FileResult("failed", error=error)
 
