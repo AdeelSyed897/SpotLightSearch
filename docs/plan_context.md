@@ -368,23 +368,16 @@ With additive recency, the newer `Development Review.txt` displaced
 chunks. The proportional boost keeps all three identical meeting notes
 in the top three, ordered from newest to oldest.
 
-## CLI Direction
+## CLI selection
 
-Desired UX:
+The CLI shows up to three filenames in ranked order with the selected
+file's full path underneath. The first result starts highlighted. Use
+Up and Down to select a file, Enter to open it, or Escape to cancel.
+Even a single result waits for confirmation. Both actions return to
+the search prompt. Use `python search.py --debug` for ranking diagnostics.
+When input or output is redirected, the CLI prints paths without opening files.
 
-    1. first-file.pdf
-    2. second-file.pdf
-    3. third-file.pdf
-
-    Open [Enter=1, 2, 3]:
-
--   Enter opens #1.
--   `2` opens #2.
--   `3` opens #3.
-
-macOS opening can use `subprocess.run(["open", path])`.
-
-This belongs in `search.py`.
+Selection and macOS file opening belong in `search.py`.
 
 ## File Removal
 

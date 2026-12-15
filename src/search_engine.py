@@ -1,9 +1,13 @@
+import logging
 from src.embedder import Embedder
 from src.sqlite_store import SQLiteStore
 from src.vector_store import VectorStore
 from pathlib import Path
 import time
 import math
+
+logger = logging.getLogger(__name__)
+
 
 class SearchEngine:
     def __init__(self):
@@ -43,13 +47,9 @@ class SearchEngine:
 
             relevance = self._semantic_relevance(semantic, filename, recency, multi_chunk)
 
-            print(
-                Path(file_path).name,
-                "semantic:", round(semantic, 3),
-                "filename:", round(filename, 3),
-                "recency:", round(recency, 3),
-                "multi:", round(multi_chunk, 3),
-                "final:", round(relevance, 3)
+            logger.debug(
+                "%s semantic: %.3f filename: %.3f recency: %.3f multi: %.3f final: %.3f",
+                Path(file_path).name, semantic, filename, recency, multi_chunk, relevance
             )
 
             ranked_files.append((file_path, relevance))
@@ -85,14 +85,9 @@ class SearchEngine:
             exact = self.sqlite_store.filename_matches(Path(path).name, query)
             relevance = self._keyword_relevance(content, filename, recency, multi_chunk)
 
-            print(
-                Path(path).name,
-                "exact:", exact,
-                "content:", round(content, 3),
-                "filename:", round(filename, 3),
-                "recency:", round(recency, 3),
-                "multi:", round(multi_chunk, 3),
-                "final:", round(relevance, 3)
+            logger.debug(
+                "%s exact: %s content: %.3f filename: %.3f recency: %.3f multi: %.3f final: %.3f",
+                Path(path).name, exact, content, filename, recency, multi_chunk, relevance
             )
 
             ranked_files.append((path, relevance, exact))

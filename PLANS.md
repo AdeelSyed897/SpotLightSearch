@@ -12,6 +12,10 @@ should be addressed before moving on.
 
 ## Completed
 
+-   Interactive top-three filename selection with the highest-ranked
+    result highlighted, selected path preview, arrow navigation, Enter
+    to open, Escape to cancel, and optional `--debug` diagnostics.
+
 -   File parsing for supported local files.
 -   Word-based overlapping text chunking.
 -   Local FastEmbed embedding generation.
@@ -99,11 +103,7 @@ then apply the shared proportional recency boost of up to 15%.
     `:intradiem`, and a broader school/homework query.
 3.  Validate keyword ranking on a larger corpus.
 4.  Test keyword ranking with representative literal queries.
-5.  Show only the top three filenames after submitting a search. Wait
-    for another keypress. Default to the most recently modified of the
-    displayed files so Enter opens it. Down Arrow selects the second or
-    third result, and Enter opens the selected file.
-6.  Implement complete file-removal behavior across SQLite metadata/FTS
+5.  Implement complete file-removal behavior across SQLite metadata/FTS
     storage and LanceDB. Also handle files that become empty on re-indexing.
     SQLite clears the old chunks, but `VectorStore.add_chunks()` returns
     early for an empty list, leaving stale vectors. The indexer then saves
@@ -112,9 +112,9 @@ then apply the shared proportional recency boost of up to 15%.
     Regression test: index a nonempty text file, empty it, and re-index it.
     Verify that no content chunks or vectors remain, the filename and updated
     modification time are preserved, and the next scan skips the unchanged file.
-7.  After ranking and deletion behavior are stable, add
+6.  After ranking and deletion behavior are stable, add
     Watchdog/FSEvents filesystem monitoring.
-8. Test continuous indexing against a larger real-world directory and
+7. Test continuous indexing against a larger real-world directory and
     tune event filtering/debouncing based on observed behavior.
 
 ## Planned Filesystem Monitoring

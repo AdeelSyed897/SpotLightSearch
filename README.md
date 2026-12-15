@@ -30,7 +30,12 @@ python search.py
 | `:q` | Quit |
 
 The double quote is a prefix. You don't need a closing quote.
-The CLI lists up to three results and **automatically opens the first match**.
+The CLI shows up to three filenames in ranked order with the selected
+file's full path underneath. The first result starts highlighted. Use
+Up and Down to select a file, Enter to open it, or Escape to cancel.
+Even a single result waits for confirmation. Both actions return to
+the search prompt. Use `python search.py --debug` for ranking diagnostics.
+When input or output is redirected, the CLI prints paths without opening files.
 
 ## How indexing works
 
