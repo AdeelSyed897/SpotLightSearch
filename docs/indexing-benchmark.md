@@ -54,7 +54,7 @@ Semantic search found three relevant leases. Neither mode put the actual
 resume in the top three for `resume`. The same PDF won all three fictional
 place-name queries. Inspect candidate scores before changing ranking.
 
-## Suspected costs and experiments
+## Original hypotheses before profiling
 
 | Candidate | Why investigate | Experiment if confirmed |
 |---|---|---|
@@ -69,23 +69,47 @@ The samples cannot identify a leak, a specific document, or the share of
 swap caused by Python. Separate processes also prevent the second pass
 from showing whether a long-lived indexer would release its allocations.
 
-## Start here next session
+## December 15, 2026 — FastEmbed batch size 8
 
-1. Extend the local `testPerformance.py` with **proposed** `--profile` and
-   `--limit` options. Neither exists yet. Keep instrumentation out of
-   production code. Select a stable sample by sorted relative path and
-   use the same files for both passes. Record the tier and file-type mix.
-2. Time extraction, chunking, embedding, SQLite, and LanceDB separately.
-   Report unaccounted time, the ten slowest files, and embedding-only
-   chunks per second. Sample current RSS around stages and between files.
-   Keep peak RSS separately because a lifetime maximum cannot show releases.
-3. Start with 100 files. Include a separate large-document check if the
-   sample misses the higher tiers. Optimize one measured bottleneck, then
-   compare the same sample before repeating the full Downloads benchmark.
-   Verify unchanged skips, failure handling, matching chunk IDs in both
-   stores, and search quality. Defer parallel workers until memory is understood.
+Before the PDF cutoff change, the profiled Downloads scan took 1,661.126 s
+and peaked at 1,215.7 MiB RSS. The original run took 2,225.261 s and peaked
+at 7,243.4 MiB. Both indexed 1,095 files and 22,613 chunks. The new scan
+spent 73.45% of its time embedding and 24.79% parsing. The incremental run
+skipped 1,095 files and retried four failures in 0.386 s. Profiling adds
+overhead, particularly on unchanged files.
 
-The user runs large indexing jobs. Keep profiling on disposable indexes.
-Permanent Downloads indexing, a root scan, and filesystem monitoring are
-separate decisions. See [architecture notes](plan_context.md) and
-[the development plan](../PLANS.md) for context.
+The Git-ignored `testPerformance.py` accepts `--profile`, `--limit N` and
+`--output PATH`. Use disposable indexes for benchmarks. Limited runs select
+sorted paths and measure discovery separately.
+
+## December 15, 2026 — Early PDF cutoff
+
+One small run compared the same ten PDFs (six Tier 1, two Tier 2 and two
+Tier 3). Each file and mode used a fresh worker. Seconds include extraction
+and chunking. RSS is the highest worker peak. Vector counts are projections.
+
+| Mode | Total seconds | Tier 3 seconds | Peak MiB | Vectors |
+|---|---:|---:|---:|---:|
+| Layout | 31.978 | 18.705 | 156.2 | 844 |
+| Layout with cutoff | 24.321 | 10.972 | 155.3 | 844 |
+| Plain | 23.292 | 12.115 | 137.4 | 900 |
+| Plain with cutoff | 18.383 | 7.050 | 137.4 | 900 |
+
+The layout cutoff saved 41% of Tier 3 processing time. Tier 1 and 2 together
+took 13.35 s versus 13.27 s before. All tier assignments matched and the
+cutoff preserved word sequences for retained documents. Only three of
+1,095 successfully indexed files in Downloads were Tier 3. The sample
+overrepresents these files, so its percentage savings cannot be applied
+to the full index.
+
+Plain extraction changed words in eight files. It separated some joined
+words in the resume but merged names in the lease. One debate PDF grew
+from 121 to 181 chunks. Keep layout in production to preserve search text.
+Use the local `testParserPerformance.py` with explicit PDF paths to repeat
+the comparison. The cutoff skips extraction errors on unread pages.
+
+On a six-PDF subset, five queries in both modes returned identical ordered
+lists with and without the cutoff for each extraction method. Switching
+from layout to plain removed the third result for semantic `Exit West`.
+SQLite and LanceDB chunk IDs agreed in each run. The unchanged scan skipped
+all six documents. No full-corpus timing was collected after the cutoff.

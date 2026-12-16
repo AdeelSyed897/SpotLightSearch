@@ -12,6 +12,10 @@ should be addressed before moving on.
 
 ## Completed
 
+-   Reduced FastEmbed batch size to eight and added early Tier 3 detection
+    during PDF indexing. See [benchmark results](docs/indexing-benchmark.md)
+    for the test scope and remaining limitations.
+
 -   Directory indexing progress, per-file input failure reporting, and
     retry on subsequent scans. Empty documents clear stale content and vectors.
 

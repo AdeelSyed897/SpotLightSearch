@@ -1,8 +1,35 @@
+from dataclasses import dataclass
 from pathlib import Path
 from pypdf import PdfReader
 
 
 SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
+
+
+@dataclass
+class PDFResult:
+    text: str | None  # None indicates the word limit was exceeded, unlike an empty PDF.
+    pages_read: int
+    total_pages: int
+    words_at_cutoff: int | None = None
+
+
+def extract_pdf(path: Path, *, mode="layout", word_limit: int | None = None) -> PDFResult:
+    reader = PdfReader(path)
+    total = len(reader.pages)
+    pages = []
+    words = 0
+    for number, page in enumerate(reader.pages, 1):
+        text = page.extract_text(extraction_mode=mode)
+        if not text or not text.strip():
+            continue
+        if word_limit is not None:
+            # Joining pages with newlines preserves these split() boundaries.
+            words += len(text.split())
+            if words > word_limit:
+                return PDFResult(None, number, total, words)
+        pages.append(text)
+    return PDFResult("\n".join(pages), total, total)
 
 
 def extract_text(file_path: str | Path) -> str:
@@ -17,16 +44,7 @@ def extract_text(file_path: str | Path) -> str:
         raise ValueError(f"Unsupported file type: {extension}")
 
     if extension == ".pdf":
-        reader = PdfReader(path)
-        pages = []
-
-        for page in reader.pages:
-            text = page.extract_text(extraction_mode="layout")
-
-            if text and text.strip():
-                pages.append(text)
-
-        return "\n".join(pages)
+        return extract_pdf(path).text
 
     # Handle .txt, and .md files
     return path.read_text(encoding="utf-8")

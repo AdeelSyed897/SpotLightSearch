@@ -10,8 +10,8 @@ from pathlib import Path
 from pypdf.errors import DependencyError, PyPdfError
 from tqdm import tqdm
 
-from src.parser import SUPPORTED_EXTENSIONS, extract_text
-from src.chunker import chunk_text
+from src.parser import SUPPORTED_EXTENSIONS, extract_pdf, extract_text
+from src.chunker import CHUNK_OVERLAP, CHUNK_SIZE, chunk_text
 from src.embedder import Embedder
 from src.sqlite_store import SQLiteStore
 from src.vector_store import VectorStore
@@ -22,6 +22,7 @@ IGNORED_DIRECTORIES = {".git", ".venv","venv","node_modules","__pycache__",}
 TIER_1_MAX_CHUNKS = 250
 TIER_2_MAX_CHUNKS = 1000
 TIER_2_SAMPLE_SIZE = 250
+PDF_WORD_LIMIT = CHUNK_SIZE + (TIER_2_MAX_CHUNKS - 1) * (CHUNK_SIZE - CHUNK_OVERLAP)
 
 
 @dataclass
@@ -90,14 +91,22 @@ class Indexer:
 
         # Only input errors are recoverable. Never hide a storage or model failure.
         try:
-            text = extract_text(path)
+            if path.suffix.lower() == ".pdf":
+                text = extract_pdf(path, word_limit=PDF_WORD_LIMIT).text
+            else:
+                text = extract_text(path)
         except (PyPdfError, DependencyError, UnicodeDecodeError, FileNotFoundError, PermissionError,
                 IsADirectoryError, NotADirectoryError) as error:
             return _FileResult("failed", error=error)
 
-        chunks = chunk_text(text, chunk_size=150, overlap=30)
-        tier = self._determine_tier(len(chunks))
-        logger.debug("Tier %s: %s (%s chunks)", tier, path, len(chunks))
+        if text is None:
+            chunks = []
+            tier = 3
+            logger.debug("Tier 3: %s exceeded %s words", path, PDF_WORD_LIMIT)
+        else:
+            chunks = chunk_text(text)
+            tier = self._determine_tier(len(chunks))
+            logger.debug("Tier %s: %s (%s chunks)", tier, path, len(chunks))
         self.sqlite_store.add_file(str(path))
         if tier == 1:
             count = self._index_tier_1(path, chunks)

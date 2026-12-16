@@ -132,6 +132,9 @@ Model: `BAAI/bge-small-en-v1.5`
 
 Dimension: `384`
 
+Use batches of eight chunks. This reduced peak memory and indexing time
+on the local Downloads benchmark while keeping the same model.
+
 The design does not require Ollama or a remote embedding API.
 
 ## SQLite Storage
@@ -256,8 +259,18 @@ Uniform sampling preserves coverage across the document.
 
 Index: - filename only.
 
-Old content/vector records should be cleared if a previously smaller
-file becomes Tier 3.
+When indexing a PDF, count whitespace-separated words after each layout
+page. The largest Tier 2 document spans 150 + 999 × 120 = 120,030 words.
+The indexer derives this limit from chunk size, overlap and tier settings.
+A PDF exceeding the limit returns a cutoff result with no text. The indexer
+skips chunking, clears old content and vectors, and records the filename
+and modification time. Empty text remains a successful Tier 1 extraction.
+
+Errors encountered before the cutoff preserve the previous index and trigger
+a retry on the next scan. Later pages receive no text extraction, so errors
+specific to those pages can go undetected. The reader can still load page
+metadata and the entire crossing page. Direct calls to `extract_text()`
+continue to read the complete PDF. TXT and Markdown handling is unchanged.
 
 Tiering bounds indexing cost while preserving useful coverage. It is not
 currently based on extension/path heuristics.
