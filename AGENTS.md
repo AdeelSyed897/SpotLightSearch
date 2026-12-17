@@ -58,11 +58,13 @@ Read `docs/plan_context.md` before making architectural changes. Read
     database contents are not source code.
 -   `test_files/` is a local development corpus. Its individual files
     are not part of the application architecture.
--   Root-level `test*.py` files are development/testing scripts.
--   Prefix every local test script with `test`, including ranking experiments,
-    benchmarks, and fake file generators. Keep these scripts in the repository
-    root so `test*.py` matches them. Verify with `git check-ignore` and leave
-    them out of commits.
+-   `tests/` contains the tracked pytest regression suite. Keep shared fixtures
+    in `tests/conftest.py`. Use synthetic files and temporary stores. Mark
+    real-model tests with `@pytest.mark.slow`. Run `python -m pytest` for
+    the default suite and `python -m pytest -m slow` for real-model tests.
+-   Keep local experiments, benchmarks and fake file generators in ignored
+    root-level `test*.py` scripts. Verify with `git check-ignore` and leave
+    them out of commits. Avoid importing them during pytest collection.
 -   `requirements.txt` contains Python dependencies.
 
 Do not modify generated data in `data/` unless the task specifically

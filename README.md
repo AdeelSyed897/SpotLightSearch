@@ -50,3 +50,25 @@ automatic cleanup is implemented.
 
 See [PLANS.md](PLANS.md) for current work and [the architecture notes](docs/plan_context.md)
 for design decisions.
+
+## Running the tests
+
+From the repository root with the virtual environment active, run
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest
+python -m pytest --cov=src --cov-report=term-missing
+```
+
+The default suite uses synthetic documents, deterministic embeddings and
+temporary SQLite and LanceDB stores. It runs locally without a model download.
+Use `python -m pytest -m slow` for the real FastEmbed smoke test. The first
+run may download the model.
+
+Pytest discovers the regression suite in `tests/`. Keep personal experiments
+in ignored root-level `test*.py` scripts. Some run immediately on import.
+
+One strict expected failure tracks an open search session that still returns
+a removed file in semantic results. Reopening the session clears the stale
+result. Run `python -m pytest --runxfail tests/test_search.py` to reproduce it.

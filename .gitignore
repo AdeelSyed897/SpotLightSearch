@@ -1,5 +1,5 @@
 # Local test scripts
-test*.py
+/test*.py
 
 # Python virtual environment
 .venv/
@@ -14,3 +14,8 @@ __pycache__/
 # Local databases and indexed documents
 data/
 test_files/
+
+# Test results
+.pytest_cache/
+.coverage
+htmlcov/
