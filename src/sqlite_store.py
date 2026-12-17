@@ -38,6 +38,13 @@ class SQLiteStore:
 
         self.conn.commit()
 
+    def remove_file(self, file_path: str) -> None:
+        path = str(Path(file_path).resolve())
+        with self.conn:
+            self.conn.execute("DELETE FROM chunks_fts WHERE file_path = ?", (path,))
+            self.conn.execute("DELETE FROM files_fts WHERE file_path = ?", (path,))
+            self.conn.execute("DELETE FROM indexed_files WHERE file_path = ?", (path,))
+
     def add_chunks(self, file_path: str, chunks: list[str], chunk_ids: list[str]):
         if len(chunks) != len(chunk_ids):
             raise ValueError("Each chunk must have one chunk ID")

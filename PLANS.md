@@ -12,6 +12,8 @@ should be addressed before moving on.
 
 ## Completed
 
+-   Explicit single-file removal from SQLite and LanceDB through `Indexer.remove_file()`.
+
 -   Reduced FastEmbed batch size to eight and added early Tier 3 detection
     during PDF indexing. See [benchmark results](docs/indexing-benchmark.md)
     for the test scope and remaining limitations.
@@ -110,11 +112,9 @@ then apply the shared proportional recency boost of up to 15%.
     `:intradiem`, and a broader school/homework query.
 3.  Validate keyword ranking on a larger corpus.
 4.  Test keyword ranking with representative literal queries.
-5.  Implement complete file-removal behavior across SQLite metadata/FTS
-    storage and LanceDB.
-6.  After ranking and deletion behavior are stable, add
+5.  After ranking and deletion behavior are stable, add
     Watchdog/FSEvents filesystem monitoring.
-7. Test continuous indexing against a larger real-world directory and
+6.  Test continuous indexing against a larger real-world directory and
     tune event filtering/debouncing based on observed behavior.
 
 ## Planned Filesystem Monitoring

@@ -407,14 +407,16 @@ Selection and macOS file opening belong in `search.py`.
 
 ## File Removal
 
-Continuous indexing requires deletion consistency.
+Call `Indexer.remove_file(path)` with the indexed path, even after the file
+has disappeared. It leaves the source file untouched. Repeated calls are safe.
+Directory scans do not automatically remove missing paths.
 
-Removing a file must remove it from: - `chunks_fts`, - `files_fts`, -
-`indexed_files`, - LanceDB vectors.
-
-`VectorStore` has had file-removal support during development. Before
-filesystem monitoring, inspect current code to confirm SQLite and
-Indexer have coordinated removal behavior.
+SQLite deletes matching rows from `chunks_fts`, `files_fts` and
+`indexed_files` in one transaction. LanceDB then removes the vectors.
+The two stores cannot commit atomically. Storage errors propagate to the
+caller. Retry the same removal if vector deletion fails, since stale vectors
+can remain searchable. Clearing the timestamp allows a future scan to
+reindex a file that still exists or has been restored.
 
 ## Planned Filesystem Monitoring
 

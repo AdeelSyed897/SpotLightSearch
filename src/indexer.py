@@ -76,6 +76,13 @@ class Indexer:
             raise result.error
         return result.chunks
 
+    def remove_file(self, file_path: str | Path) -> None:
+        """Forget one indexed path, even if the source file is already gone."""
+        path = str(Path(file_path).expanduser().resolve())
+        # Clear the mtime first so a partial removal cannot cause a false skip.
+        self.sqlite_store.remove_file(path)
+        self.vector_store.remove_file(path)
+
     def _index_file(self, path: Path) -> _FileResult:
         try:
             path = path.resolve()
