@@ -69,6 +69,5 @@ run may download the model.
 Pytest discovers the regression suite in `tests/`. Keep personal experiments
 in ignored root-level `test*.py` scripts. Some run immediately on import.
 
-One strict expected failure tracks an open search session that still returns
-a removed file in semantic results. Reopening the session clears the stale
-result. Run `python -m pytest --runxfail tests/test_search.py` to reproduce it.
+Run `python -m pytest tests/test_search.py` to check that an open search
+session sees additions, replacements and removals from another connection.

@@ -1,5 +1,3 @@
-import pytest
-
 from src.search_engine import SearchEngine
 
 
@@ -28,10 +26,6 @@ def test_retrieval_and_disappearance(indexer, write_doc):
         reopened.sqlite_store.close()
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="An open LanceDB reader still returns vectors removed by another connection",
-)
 def test_open_reader_sees_removal(indexer, write_doc):
     path = write_doc("agreement.md", "monthly rent")
     indexer.index_file(path)
@@ -41,5 +35,26 @@ def test_open_reader_sees_removal(indexer, write_doc):
         indexer.remove_file(path)
         assert not engine.keyword_search("rent")
         assert str(path) not in engine.semantic_search("housing")
+    finally:
+        engine.sqlite_store.close()
+
+
+def test_open_reader_sees_first_table_and_later_writes(indexer, write_doc):
+    engine = SearchEngine()
+    try:
+        assert engine.semantic_search("housing") == []
+        garden = write_doc("garden.txt", "flowers " * 2600)
+        indexer.index_file(garden)
+        assert engine.semantic_search("housing") == [str(garden)]
+
+        agreement = write_doc("agreement.md", "monthly rent")
+        indexer.index_file(agreement)
+        assert engine.semantic_search("housing")[0] == str(agreement)
+
+        write_doc("garden.txt", "lease")
+        indexer.index_file(garden)
+        hits = engine.vector_store.search(engine.embedder.embed_chunks(["housing"])[0])
+        assert len(hits) == 2
+        assert all(hit["_distance"] < 1e-6 for hit in hits)
     finally:
         engine.sqlite_store.close()

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 import lancedb
 
@@ -8,12 +9,15 @@ TABLE_NAME = "chunks"
 
 class VectorStore:
     def __init__(self, db_path=DB_PATH):
-        self.db = lancedb.connect(db_path)
+        # A long-lived search session must see commits from a separate indexer.
+        self.db = lancedb.connect(db_path, read_consistency_interval=timedelta(0))
+        self.table = None
+        self._open_existing_table()
 
-        if TABLE_NAME in self.db.table_names():
+    def _open_existing_table(self):
+        # The indexer may create the first table after this connection opens.
+        if self.table is None and TABLE_NAME in self.db.list_tables().tables:
             self.table = self.db.open_table(TABLE_NAME)
-        else:
-            self.table = None
 
     def add_chunks(self,file_path: str,chunks: list[str],vectors: list[list[float]],chunk_ids: list[str]):
         if len(chunks) != len(vectors):
@@ -42,6 +46,7 @@ class VectorStore:
                 "vector": vector
             })
 
+        self._open_existing_table()
         if self.table is None:
             self.table = self.db.create_table(
                 TABLE_NAME,
@@ -55,6 +60,7 @@ class VectorStore:
             self.table.add(records)
 
     def search(self, query_vector: list[float], limit: int = 20):
+        self._open_existing_table()
         if self.table is None:
             return []
 
@@ -62,6 +68,7 @@ class VectorStore:
 
 
     def remove_file(self, file_path: str):
+        self._open_existing_table()
         if self.table is None:
             return
 
