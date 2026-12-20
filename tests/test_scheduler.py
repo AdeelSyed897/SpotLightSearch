@@ -16,7 +16,7 @@ def clock(monkeypatch):
 
 
 def test_independent_deadlines_and_repeated_ticks(docs, clock):
-    scheduler = DebounceScheduler(quiet_period=1)
+    scheduler = DebounceScheduler(debounceBuffer=1)
     events = SpotlightEvents(docs, scheduler.pending_files, scheduler.lock)
     a, b = docs / "a.md", docs / "b.pdf"
     for timestamp, path in [(0, a), (0.25, b), (0.5, a)]:
@@ -69,6 +69,6 @@ def test_save_during_enqueue_survives_for_next_pass(docs, clock, monkeypatch):
 
 
 @pytest.mark.parametrize("delay", [-1, float("nan"), float("inf")])
-def test_invalid_quiet_period(delay):
+def test_invalid_debounce_buffer(delay):
     with pytest.raises(ValueError):
         DebounceScheduler(delay)
