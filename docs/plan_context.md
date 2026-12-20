@@ -420,24 +420,23 @@ reindex a file that still exists or has been restored.
 
 ## Planned Filesystem Monitoring
 
-After ranking and deletion behavior are stable, add Watchdog/FSEvents.
+The next milestone is a foreground Watchdog/FSEvents process with an
+in-memory queue and one worker that owns the Indexer and SQLite connection.
+Current ranking is accepted for this milestone. Live LanceDB readers now
+check for updates on each read and discover a table created after startup.
 
-Desired mapping: - create -\> index supported file, - modify -\>
-re-index supported file, - delete -\> remove from all indexes, - move
--\> remove old path and index new path.
-
-Start as a normal Python process, not a LaunchAgent/daemon.
-
-Filter/debounce noisy macOS events based on observed behavior rather
-than assumptions.
+The [Watchdog plan](watchdog-plan.md) describes thread ownership, event
+flow and known limitations. Watchdog is pinned in requirements.txt.
+Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
+`DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
+transfer quiet paths into the FIFO. The foreground entry point is pending.
 
 ## Deferred Ideas
 
 Not current priorities: - OCR for scanned PDFs, - more file formats, -
 duplicate-content deduplication, - neighbor/context previews, -
 optimized ignored-directory traversal, - formal daemon/LaunchAgent
-setup, - large architectural refactors, - reorganizing all development
-scripts into a conventional test suite.
+setup, - large architectural refactors.
 
 Continue incrementally: understand a problem, make a focused change,
 test against real files, then move to the next layer.

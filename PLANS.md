@@ -2,15 +2,22 @@
 
 ## Current Milestone
 
-Finish and validate file-level search ranking before beginning
-continuous filesystem monitoring.
+Implement foreground Watchdog/FSEvents monitoring, starting with file
+events on disposable directories. See the [Watchdog plan](docs/watchdog-plan.md)
+for thread responsibilities, shared resources and event flow.
 
-The semantic ranking pipeline is substantially implemented and has been
-tested against a larger real-world corpus. Those tests showed that the
-general architecture works, but exposed filename-ranking behavior that
-should be addressed before moving on.
+The user accepted current ranking for this milestone. Revisit the known
+filename and weak-match issues separately. Single-file removal and live
+LanceDB reads have regression coverage. Dispatcher callbacks now record
+eligible paths. Main can enqueue quiet paths through the debounce scheduler.
+The worker and foreground entry point are pending.
 
 ## Completed
+
+-   Tracked pytest suite with isolated stores, synthetic embeddings and
+    an optional real-model test.
+-   Open LanceDB readers discover the first table and see changes from
+    separate connections, including replacement and removal.
 
 -   Explicit single-file removal from SQLite and LanceDB through `Indexer.remove_file()`.
 
@@ -106,33 +113,15 @@ then apply the shared proportional recency boost of up to 15%.
 
 ## Next Steps
 
-1.  Decide how strong/exact filename matches should influence semantic
-    search.
-2.  Re-test semantic ranking with `:resume`, `:apartment lease`,
-    `:intradiem`, and a broader school/homework query.
-3.  Validate keyword ranking on a larger corpus.
-4.  Test keyword ranking with representative literal queries.
-5.  After ranking and deletion behavior are stable, add
-    Watchdog/FSEvents filesystem monitoring.
-6.  Test continuous indexing against a larger real-world directory and
-    tune event filtering/debouncing based on observed behavior.
+1. Implement the worker that consumes paths from the FIFO.
+   Verify file events, recovery and shutdown in temporary stores.
+2. Test real macOS event delivery and long-lived search visibility across
+   processes. Add directory moves and deletion, then startup reconciliation.
+3. Review the results before enabling monitoring of personal folders.
 
-## Planned Filesystem Monitoring
+## Deferred work
 
-Event mapping: - created -\> index supported file, - modified -\>
-re-index supported file, - deleted -\> remove file from all indexes, -
-moved -\> remove old path and index new path.
-
-The watcher should ignore unsupported files, respect ignored
-directories, avoid unnecessary temporary/generated events, and debounce
-noisy macOS events only if real testing shows it is necessary.
-
-## Later Cleanup / Improvements
-
-Not current blockers: - Move root-level development scripts into a
-conventional `tests/` directory. - Standardize around `pytest` if
-useful. - Preserve original sampled chunk indices for Tier 2 if
-neighbor/context previews are later added. - Investigate
-duplicate-content handling if index size becomes a practical problem. -
-Add file formats only when there is a concrete need. - Consider OCR only
-if scanned PDFs become an important use case.
+Revisit semantic filename evidence, keyword ranking on larger corpora
+and irrelevant semantic matches. Keep local benchmarks separate from the
+tracked pytest suite. Consider original Tier 2 positions for previews,
+duplicate handling, OCR and additional formats as real use cases arise.
