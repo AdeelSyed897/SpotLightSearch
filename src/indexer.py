@@ -26,7 +26,7 @@ PDF_WORD_LIMIT = CHUNK_SIZE + (TIER_2_MAX_CHUNKS - 1) * (CHUNK_SIZE - CHUNK_OVER
 
 
 @dataclass
-class _FileResult:
+class FileResult:
     status: str
     tier: int = 0
     chunks: int = 0
@@ -68,10 +68,18 @@ class Indexer:
     def __init__(self):
         self.embedder = Embedder()
         self.sqlite_store = SQLiteStore()
-        self.vector_store = VectorStore()
+        try:
+            self.vector_store = VectorStore()
+        except Exception:
+            self.sqlite_store.close()
+            raise
 
-    def index_file(self, file_path: str) -> int:
-        result = self._index_file(Path(file_path).expanduser())
+    def index_file_result(self, file_path: str | Path) -> FileResult:
+        """Return input failures as results and propagate model and storage errors."""
+        return self._index_file(Path(file_path).expanduser())
+
+    def index_file(self, file_path: str | Path) -> int:
+        result = self.index_file_result(file_path)
         if result.error is not None:
             raise result.error
         return result.chunks
@@ -83,18 +91,18 @@ class Indexer:
         self.sqlite_store.remove_file(path)
         self.vector_store.remove_file(path)
 
-    def _index_file(self, path: Path) -> _FileResult:
+    def _index_file(self, path: Path) -> FileResult:
         try:
             path = path.resolve()
             info = path.stat()
         except (FileNotFoundError, PermissionError, NotADirectoryError) as error:
-            return _FileResult("failed", error=error)
+            return FileResult("failed", error=error)
 
         if not stat.S_ISREG(info.st_mode):
-            return _FileResult("failed", error=ValueError("Not a regular file"))
+            return FileResult("failed", error=ValueError("Not a regular file"))
         if self.sqlite_store.get_file_mtime(str(path)) == info.st_mtime_ns:
             logger.debug("Unchanged: %s", path)
-            return _FileResult("unchanged")
+            return FileResult("unchanged")
 
         # Only input errors are recoverable. Never hide a storage or model failure.
         try:
@@ -104,7 +112,7 @@ class Indexer:
                 text = extract_text(path)
         except (PyPdfError, DependencyError, UnicodeDecodeError, FileNotFoundError, PermissionError,
                 IsADirectoryError, NotADirectoryError) as error:
-            return _FileResult("failed", error=error)
+            return FileResult("failed", error=error)
 
         if text is None:
             chunks = []
@@ -123,7 +131,7 @@ class Indexer:
             count = self._index_tier_3(path)
 
         self.sqlite_store.set_file_mtime(str(path), info.st_mtime_ns)
-        return _FileResult("indexed", tier, count)
+        return FileResult("indexed", tier, count)
 
     def index_directory(self, directory_path: str) -> IndexSummary:
         root = Path(directory_path).expanduser()

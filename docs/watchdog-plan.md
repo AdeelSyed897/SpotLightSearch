@@ -2,7 +2,8 @@
 
 Dispatcher callbacks record creates, edits and move destinations in the
 pending dictionary. The debounce scheduler and FIFO are implemented.
-The worker and foreground entry point are still planned. Search runs separately with its own connections.
+The worker consumes the FIFO. The foreground entry point is still planned.
+Search runs separately with its own connections.
 
 ## Threads
 
@@ -23,7 +24,7 @@ processing code at startup. The dispatcher runs that code for each event.
 | Watchdog event queue | Emitter | Dispatcher | Managed by Watchdog |
 | `pending_files[path] = last_event_time` | Dispatcher updates | Main reads and removes | One lock shared by these two threads |
 | Application FIFO of paths | Main | Worker | Thread-safe `queue.Queue` |
-| Worker status and errors | Worker | Main | Proposed thread-safe status queue |
+| Fatal error | Worker | Main | Read `worker.error` after joining worker |
 
 The worker never touches the pending dictionary. The dispatcher never
 touches the application FIFO. Only the worker uses the watcher’s Indexer.
@@ -51,12 +52,22 @@ job normally picks up the final version or skips it if the stored mtime
 already matches. This depends on event delivery and timestamp changes.
 We accept duplicate jobs and temporary stale results for the first version.
 
+## Worker lifecycle
+
+Main starts worker and proceeds immediately to start the emitter and
+dispatcher. The FIFO holds paths while worker initializes its Indexer.
+Worker logs recoverable file failures and continues. On fatal failure,
+including initialization failure, worker saves the error and exits.
+Main checks `worker.is_alive()` during scheduling. If worker exits
+unexpectedly, main stops scheduling, joins worker and reports the error
+and outstanding work. Queued paths are held in memory only.
+
 ## Shutdown and rollout
 
 On Ctrl-C, main asks Watchdog to stop the emitter and dispatcher, waits for
-both to exit, finishes scheduling pending paths, then sends a stop sentinel through the FIFO. The worker closes its
-SQLite connection before exiting. Main monitors failures during shutdown
-so it can report unfinished work if the worker dies.
+both to exit, finishes scheduling pending paths, then queues `None`.
+The worker closes SQLite before exiting. Main joins the worker and checks
+for errors before reporting a clean shutdown.
 
 Start with synthetic saves in a temporary working directory shared by
 watcher and search, with watched `docs/` and disposable `data/` as siblings.

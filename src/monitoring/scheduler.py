@@ -15,7 +15,8 @@ class DebounceScheduler:
         self.debounceBuffer = debounceBuffer
         self.pending_files: dict[Path, float] = {}
         self.lock = Lock()
-        self.work_queue: Queue[Path] = Queue()
+        #or none is the shutdown scenario
+        self.work_queue: Queue[Path | None] = Queue()
 
     def enqueue_ready(self) -> int:
         """Run one scheduling pass on main and return the number of paths queued."""

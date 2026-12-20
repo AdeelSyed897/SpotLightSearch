@@ -8,7 +8,7 @@ from watchdog.events import FileSystemEventHandler
 from src.indexer import IGNORED_DIRECTORIES
 from src.parser import SUPPORTED_EXTENSIONS
 
-
+#modifciation for the internal dispatcher thread in watchdog
 class SpotlightEvents(FileSystemEventHandler):
     """Dispatcher callbacks for files that may need indexing."""
 

@@ -429,7 +429,9 @@ The [Watchdog plan](watchdog-plan.md) describes thread ownership, event
 flow and known limitations. Watchdog is pinned in requirements.txt.
 Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
-transfer quiet paths into the FIFO. The foreground entry point is pending.
+transfer quiet paths into the FIFO. The worker calls `Indexer.index_file_result()`
+to distinguish unchanged files, successful writes and recoverable input
+failures. The foreground entry point is pending.
 
 ## Deferred Ideas
 

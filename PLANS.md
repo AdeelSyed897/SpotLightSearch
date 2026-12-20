@@ -10,7 +10,7 @@ The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
 LanceDB reads have regression coverage. Dispatcher callbacks now record
 eligible paths. Main can enqueue quiet paths through the debounce scheduler.
-The worker and foreground entry point are pending.
+The worker processes queued paths. The foreground entry point is pending.
 
 ## Completed
 
@@ -113,7 +113,7 @@ then apply the shared proportional recency boost of up to 15%.
 
 ## Next Steps
 
-1. Implement the worker that consumes paths from the FIFO.
+1. Connect main, emitter, dispatcher and worker in `watch.py`.
    Verify file events, recovery and shutdown in temporary stores.
 2. Test real macOS event delivery and long-lived search visibility across
    processes. Add directory moves and deletion, then startup reconciliation.
