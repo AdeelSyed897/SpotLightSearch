@@ -51,6 +51,35 @@ automatic cleanup is implemented.
 See [PLANS.md](PLANS.md) for current work and [the architecture notes](docs/plan_context.md)
 for design decisions.
 
+## Try foreground monitoring on macOS
+
+Use a disposable workspace. Both processes store indexes under the current
+working directory. From the repository root in terminal 1, run
+
+```sh
+repo="$PWD"
+sandbox="$(mktemp -d)"
+cd "$sandbox" || exit
+mkdir docs
+pwd
+"$repo/.venv/bin/python" "$repo/watch.py" docs
+```
+
+In terminal 2, start in the repository root and use the directory printed
+by `pwd` above. After terminal 1 prints “Watching”, run
+
+```sh
+repo="$PWD"
+cd "/replace/with/printed/directory" || exit
+echo "apartment lease" > docs/example.txt
+"$repo/.venv/bin/python" "$repo/search.py"
+```
+
+Try `"lease` after indexing finishes. Ctrl-C in terminal 1 stops monitoring
+and drains accepted work. The watcher handles new saves, edits and move
+destinations recursively. Existing files are not scanned at startup.
+Deletions and old names after moves still require explicit cleanup.
+
 ## Running the tests
 
 From the repository root with the virtual environment active, run

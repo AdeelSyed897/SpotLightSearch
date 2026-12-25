@@ -2,7 +2,7 @@
 
 Dispatcher callbacks record creates, edits and move destinations in the
 pending dictionary. The debounce scheduler and FIFO are implemented.
-The worker consumes the FIFO. The foreground entry point is still planned.
+The worker consumes the FIFO. Run `watch.py <directory>` in the foreground.
 Search runs separately with its own connections.
 
 ## Threads
@@ -35,7 +35,7 @@ touches the application FIFO. Only the worker uses the watcher’s Indexer.
 2. The dispatcher filters the event, then acquires the lock and sets
    `pending_files[path] = time.monotonic()`.
    Repeated events overwrite one entry and restart only that file’s timer.
-3. Main calls `DebounceScheduler.enqueue_ready()` periodically. Under the
+3. Main calls `DebounceScheduler.enqueue_ready()` every 100 ms. Under the
    lock it collects and removes paths quiet for at least 500 ms by default.
    This delay is configurable in seconds. After releasing the lock, main
    queues the batch by oldest last event first, preserving dictionary order
@@ -64,7 +64,7 @@ and outstanding work. Queued paths are held in memory only.
 
 ## Shutdown and rollout
 
-On Ctrl-C, main asks Watchdog to stop the emitter and dispatcher, waits for
+On Ctrl-C or SIGTERM, main asks Watchdog to stop the emitter and dispatcher, waits for
 both to exit, finishes scheduling pending paths, then queues `None`.
 The worker closes SQLite before exiting. Main joins the worker and checks
 for errors before reporting a clean shutdown.

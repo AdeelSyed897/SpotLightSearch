@@ -418,9 +418,9 @@ caller. Retry the same removal if vector deletion fails, since stale vectors
 can remain searchable. Clearing the timestamp allows a future scan to
 reindex a file that still exists or has been restored.
 
-## Planned Filesystem Monitoring
+## Foreground Filesystem Monitoring
 
-The next milestone is a foreground Watchdog/FSEvents process with an
+`watch.py` runs a foreground Watchdog/FSEvents process with an
 in-memory queue and one worker that owns the Indexer and SQLite connection.
 Current ranking is accepted for this milestone. Live LanceDB readers now
 check for updates on each read and discover a table created after startup.
@@ -431,7 +431,7 @@ Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
 transfer quiet paths into the FIFO. The worker calls `Indexer.index_file_result()`
 to distinguish unchanged files, successful writes and recoverable input
-failures. The foreground entry point is pending.
+failures. Startup scans and automatic removal remain deferred.
 
 ## Deferred Ideas
 

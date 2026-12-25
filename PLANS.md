@@ -10,9 +10,13 @@ The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
 LanceDB reads have regression coverage. Dispatcher callbacks now record
 eligible paths. Main can enqueue quiet paths through the debounce scheduler.
-The worker processes queued paths. The foreground entry point is pending.
+The worker processes queued paths. Run `watch.py` from a disposable workspace.
 
 ## Completed
+
+-   Foreground monitoring through `watch.py`. Verified macOS create and edit
+    events, cross-process keyword and vector visibility, and Ctrl-C shutdown
+    with synthetic embeddings and temporary stores.
 
 -   Tracked pytest suite with isolated stores, synthetic embeddings and
     an optional real-model test.
@@ -113,10 +117,9 @@ then apply the shared proportional recency boost of up to 15%.
 
 ## Next Steps
 
-1. Connect main, emitter, dispatcher and worker in `watch.py`.
-   Verify file events, recovery and shutdown in temporary stores.
-2. Test real macOS event delivery and long-lived search visibility across
-   processes. Add directory moves and deletion, then startup reconciliation.
+1. Define safe cleanup for deleted files and old paths after moves.
+   Verify atomic saves and inaccessible roots in temporary stores.
+2. Add directory operations and startup reconciliation.
 3. Review the results before enabling monitoring of personal folders.
 
 ## Deferred work
