@@ -89,21 +89,7 @@ class Indexer:
         path = Path(file_path).expanduser()
         if only_if_missing:
             path = path.absolute()
-            try:
-                path.lstat()
-            except FileNotFoundError:
-                # A missing or redirected parent cannot confirm a file deletion.
-                try:
-                    if path.parent.resolve(strict=True) != path.parent:
-                        logger.warning("Skipping deletion through redirected parent: %s", path)
-                        return
-                except (OSError, RuntimeError) as error:
-                    logger.warning("Could not verify parent of %s: %s", path, error)
-                    return
-            except OSError as error:
-                logger.warning("Could not verify deletion of %s: %s", path, error)
-                return
-            else:
+            if not self._confirmed_missing(path):
                 return
         else:
             path = path.resolve()
@@ -111,6 +97,33 @@ class Indexer:
         # Use one key for both stores and clear the mtime first for retries.
         self.sqlite_store.remove_file(str(path))
         self.vector_store.remove_file(str(path))
+
+    def _confirmed_missing(self, path: Path) -> bool:
+        """Require a missing leaf and an accessible, unredirected parent."""
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            try:
+                if path.parent.resolve(strict=True) == path.parent and path.parent.is_dir():
+                    return True
+                logger.warning("Unsafe deletion parent: %s", path.parent)
+            except (OSError, RuntimeError) as error:
+                logger.warning("Could not verify parent of %s: %s", path, error)
+        except OSError as error:
+            logger.warning("Could not verify deletion of %s: %s", path, error)
+        return False
+
+    def remove_directory(self, directory: str | Path) -> None:
+        """Forget descendants only after confirming the directory is gone."""
+        path = Path(directory).expanduser().absolute()
+        if not self._confirmed_missing(path):
+            return
+
+        # In binary order '0' immediately follows '/', bounding the exact subtree.
+        lower = str(path) + "/"
+        upper = str(path) + "0"
+        self.sqlite_store.remove_directory(lower, upper)
+        self.vector_store.remove_directory(lower, upper)
 
     def _index_file(self, path: Path) -> FileResult:
         try:

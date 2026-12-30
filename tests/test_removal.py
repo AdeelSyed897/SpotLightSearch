@@ -101,3 +101,37 @@ def test_symlink_created_during_delete_cannot_redirect_removal(indexer, write_do
     path.unlink()
     check_file(path, 0, present=False)
     check_file(target, 1)
+
+
+def test_directory_removal_retries_after_vector_failure(indexer, write_doc, check_file, monkeypatch):
+    path = write_doc("O'Brien_%/sub/你好.txt", "garden")
+    sibling = write_doc("O'Brien_%0/other.txt", "lease")
+    directory = path.parent.parent
+    for item in (path, sibling):
+        indexer.index_file(item)
+    directory.rename(directory.with_name("away"))
+    with monkeypatch.context() as patch:
+        failure = Mock(side_effect=RuntimeError("write failed"))
+        patch.setattr(indexer.vector_store, "remove_directory", failure)
+        with pytest.raises(RuntimeError, match="write failed"):
+            indexer.remove_directory(directory)
+    assert indexer.sqlite_store.get_file_mtime(path) is None
+    assert indexer.vector_store.table.count_rows() == 2
+    indexer.remove_directory(directory)
+    indexer.remove_directory(directory)
+    check_file(path, 0, present=False)
+    check_file(sibling, 1)
+
+
+def test_directory_removal_skips_uncertain_paths(indexer, write_doc, check_file, monkeypatch):
+    path = write_doc("parent/CS/notes.md", "garden")
+    indexer.index_file(path)
+    directory = path.parent
+    indexer.remove_directory(directory)
+    with monkeypatch.context() as patch:
+        patch.setattr(type(path), "lstat", Mock(side_effect=PermissionError("denied")))
+        indexer.remove_directory(directory)
+    moved = directory.parent.rename(directory.parent.with_name("away"))
+    indexer.remove_directory(directory)
+    moved.rename(directory.parent)
+    check_file(path, 1)

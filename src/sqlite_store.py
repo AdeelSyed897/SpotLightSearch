@@ -46,6 +46,14 @@ class SQLiteStore:
             self.conn.execute("DELETE FROM files_fts WHERE file_path = ?", (path,))
             self.conn.execute("DELETE FROM indexed_files WHERE file_path = ?", (path,))
 
+    def remove_directory(self, lower: str, upper: str) -> None:
+        with self.conn:
+            for table in ("chunks_fts", "files_fts", "indexed_files"):
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE file_path >= ? AND file_path < ?",
+                    (lower, upper),
+                )
+
     def add_chunks(self, file_path: str, chunks: list[str], chunk_ids: list[str]):
         if len(chunks) != len(chunk_ids):
             raise ValueError("Each chunk must have one chunk ID")

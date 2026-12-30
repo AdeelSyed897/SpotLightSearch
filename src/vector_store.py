@@ -67,6 +67,15 @@ class VectorStore:
         return self.table.search(query_vector).distance_type("cosine").limit(limit).to_list()
 
 
+    def remove_directory(self, lower: str, upper: str) -> None:
+        self._open_existing_table()
+        if self.table is None:
+            return
+
+        lower = lower.replace("'", "''")
+        upper = upper.replace("'", "''")
+        self.table.delete(f"file_path >= '{lower}' AND file_path < '{upper}'")
+
     def remove_file(self, file_path: str):
         """Delete the exact stored key without following replacement symlinks."""
         self._open_existing_table()

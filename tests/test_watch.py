@@ -1,11 +1,12 @@
 from unittest.mock import Mock
 
 import pytest
-from watchdog.events import FileCreatedEvent
+from watchdog.events import DirDeletedEvent, FileCreatedEvent, FileDeletedEvent, FileMovedEvent
 
 import watch
 from src.monitoring.worker import Worker
 from src.sqlite_store import SQLiteStore
+from src.vector_store import VectorStore
 
 
 @pytest.fixture
@@ -68,3 +69,69 @@ def test_worker_failure_stops_monitoring(docs, observer, monkeypatch):
         watch.watch(docs, lambda: False)
     observer.stop.assert_called_once()
     observer.join.assert_called_once()
+
+
+def test_directory_delete_drains_on_shutdown(docs, indexer, write_doc, check_file, observer):
+    directory = docs / "CS"
+    files = [write_doc("CS/a.md", "garden"), write_doc("CS/sub/b.txt", "lease"),
+             write_doc("CS/empty.txt", "")]
+    sibling = write_doc("CS2223/c.md", "rent")
+    for path in [*files, sibling]:
+        indexer.index_file(path)
+
+    def delete():
+        events, root = observer.schedule.call_args.args
+        directory.rename(docs / "away")
+        events.dispatch(DirDeletedEvent(str(directory)))
+
+    observer.start.side_effect = delete
+    watch.watch(docs, lambda: True)
+    for path in files:
+        check_file(path, 0, present=False)
+    check_file(sibling, 1)
+
+
+def test_shutdown_drains_replacement_and_continues_after_bad_file(
+    docs, indexer, write_doc, check_file, observer, caplog
+):
+    path = write_doc("notes.md", "garden")
+    indexer.index_file(path)
+
+    def replace():
+        events, _ = observer.schedule.call_args.args
+        bad = write_doc("broken.txt", b"\xff")
+        events.dispatch(FileCreatedEvent(str(bad)))
+        path.unlink()
+        events.dispatch(FileDeletedEvent(str(path)))
+        draft = write_doc("draft.tmp", "monthly rent")
+        draft.replace(path)
+        events.dispatch(FileMovedEvent(str(draft), str(path)))
+
+    observer.start.side_effect = replace
+    watch.watch(docs, lambda: True)
+    assert "broken.txt" in caplog.text
+    check_file(path, 1)
+    assert not indexer.sqlite_store.search("garden")
+    assert indexer.sqlite_store.search("rent")[0][0] == str(path)
+
+
+def test_shutdown_reports_failed_directory_delete_and_allows_retry(
+    docs, indexer, write_doc, check_file, observer, monkeypatch
+):
+    path = write_doc("CS/a.md", "lease")
+    indexer.index_file(path)
+    path.parent.rename(docs / "away")
+
+    def delete():
+        events, _ = observer.schedule.call_args.args
+        events.dispatch(DirDeletedEvent(str(path.parent)))
+
+    observer.start.side_effect = delete
+    with monkeypatch.context() as patch:
+        patch.setattr(VectorStore, "remove_directory", Mock(side_effect=RuntimeError("write failed")))
+        with pytest.raises(RuntimeError, match="write failed"):
+            watch.watch(docs, lambda: True)
+    assert indexer.sqlite_store.get_file_mtime(path) is None
+    assert indexer.vector_store.table.count_rows() == 1
+    watch.watch(docs, lambda: True)
+    check_file(path, 0, present=False)

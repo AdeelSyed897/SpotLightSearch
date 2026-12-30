@@ -118,7 +118,7 @@ def test_worker_stops_on_storage_failure_and_closes_connection(write_doc, monkey
     queue.task_done()
 
 
-@pytest.mark.parametrize("operation", [op for op in Operation if op not in (Operation.INDEX, Operation.DELETE_FILE)])
+@pytest.mark.parametrize("operation", [Operation.MOVE_FILE, Operation.MOVE_DIRECTORY, Operation.RECONCILE])
 def test_worker_rejects_unsupported_commands(operation, docs, monkeypatch):
     indexer = Mock()
     monkeypatch.setattr("src.monitoring.worker.Indexer", lambda: indexer)

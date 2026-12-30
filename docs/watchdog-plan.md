@@ -1,6 +1,6 @@
 # Watchdog plan
 
-Dispatcher sends creates, edits, file deletions and moves with eligible destinations to
+Dispatcher sends creates, edits, file and directory deletions, and moves with eligible destinations to
 main through a FIFO. Main alone owns the pending change dictionary.
 Worker consumes commands from a second FIFO. Run `watch.py <directory>` in the
 foreground. Search runs separately with its own connections.
@@ -44,12 +44,15 @@ touches the worker FIFO. Only the worker uses the watcher’s Indexer.
    For moves, main currently schedules only the destination. Paths quiet
    for 500 ms by default become immutable commands, oldest timestamp first.
    Main queues each command directly and then removes its pending entry.
-   Dispatcher still ignores directory deletions.
+   Dispatcher accepts directory deletions strictly below the watched root,
+   excluding ignored directories. Main cancels pending descendant indexes
+   and preserves pending deletes and queued work.
    Both queues are unbounded, so sustained bursts can grow the backlog.
 4. The worker waits on `get()` and passes each INDEX command’s path to the Indexer. The
    Indexer handles validation, unchanged-file skips and storage writes.
    For DELETE_FILE, worker calls `Indexer.remove_file(path, only_if_missing=True)`. A present
-   file or unavailable parent leaves the index intact.
+   file or unavailable parent leaves the index intact. DELETE_DIRECTORY
+   uses the same check before bulk removal from both stores.
    An unsupported operation stops the worker with a fatal error. Worker
    calls `task_done()` for every item it takes, including `None`.
 5. Subsequent searches read committed changes from SQLite and LanceDB.
@@ -79,11 +82,19 @@ then queues `None` for worker.
 The worker closes SQLite before exiting. Main joins the worker and checks
 for errors before reporting a clean shutdown.
 
-Start with synthetic saves in a temporary working directory shared by
-watcher and search, with watched `docs/` and disposable `data/` as siblings.
-Test repeated saves, slow indexing, failures and shutdown. Verify real
-macOS events and search visibility across processes next.
+## Native watcher tests
 
-Directory deletion and old-path cleanup after moves remain deferred.
+Run `RUN_LIVE_WATCH=1 .venv/bin/python -m pytest -q tests/test_watch_live.py`
+on macOS with FSEvents access. The watcher subprocess and open search reader
+share temporary stores and use synthetic embeddings.
+
+Creation, direct edits, deletion, recreation, sibling preservation and SIGINT
+shutdown passed. An atomic replacement produced MOVED, MODIFIED, then DELETED
+for the destination. Main retained DELETE_FILE. The new file existed, so
+worker preserved the old keyword content and vector without refreshing them.
+The default suite covers the opposite event order and explicit retry after
+a partial deletion failure. There is no automatic retry.
+
+Old-path cleanup after moves remains deferred.
 Preserve entries when a root is inaccessible. Directory changes, startup
 reconciliation and recovery from partial writes remain open.

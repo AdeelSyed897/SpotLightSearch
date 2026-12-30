@@ -27,8 +27,8 @@ class SpotlightEvents(FileSystemEventHandler):
             self._record(EventType.MODIFIED, event.src_path)
 
     def on_deleted(self, event):
-        if not event.is_directory:
-            self._record(EventType.DELETED, event.src_path)
+        if event.src_path:
+            self._record(EventType.DELETED, event.src_path, is_directory=event.is_directory)
 
     def on_moved(self, event):
         if event.is_directory or not event.dest_path:
@@ -38,19 +38,20 @@ class SpotlightEvents(FileSystemEventHandler):
         else:
             self._record(EventType.CREATED, event.dest_path)
 
-    def _record(self, event_type, raw_path, raw_destination=None):
+    def _record(self, event_type, raw_path, raw_destination=None, *, is_directory=False):
         # Filter the destination so an editor's temporary source can be unsupported.
         path = Path(os.path.abspath(os.fsdecode(raw_path)))
         destination = None
         if raw_destination:
             destination = Path(os.path.abspath(os.fsdecode(raw_destination)))
         target = destination or path
-        if target.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        if not is_directory and target.suffix.lower() not in SUPPORTED_EXTENSIONS:
             return
         if not target.parent.is_relative_to(self.root):
             return
-        if IGNORED_DIRECTORIES.intersection(target.parent.relative_to(self.root).parts):
+        directory = target if is_directory else target.parent
+        if IGNORED_DIRECTORIES.intersection(directory.relative_to(self.root).parts):
             return
 
-        event = FileEvent(event_type, path, time.monotonic(), destination)
+        event = FileEvent(event_type, path, time.monotonic(), destination, is_directory)
         self.dispatcher_queue.put_nowait(event)

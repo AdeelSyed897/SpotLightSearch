@@ -417,6 +417,14 @@ a dangling symlink) or failed verification preserves the index. Both stores
 delete the same exact key without resolving a replacement symlink. A save
 after verification still needs a later event to refresh the index.
 
+For directory deletions, dispatcher requires a strict descendant of the
+watched root outside ignored directories. The Indexer applies the same
+absence check as for files. The binary range [`path/`, `path0`) selects
+descendants at every depth and excludes similarly named siblings. SQLite
+runs three deletes in one transaction. LanceDB runs one independent delete
+so a retry can clear stale vectors even after SQLite committed. A recreated
+directory can retain stale entries until reconciliation.
+
 SQLite deletes matching rows from `chunks_fts`, `files_fts` and
 `indexed_files` in one transaction. LanceDB then removes the vectors.
 The two stores cannot commit atomically. Storage errors propagate to the
@@ -437,7 +445,7 @@ Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
 queue commands for quiet paths. The worker calls `Indexer.index_file_result()`
 to distinguish unchanged files, successful writes and recoverable input
-failures. Phase 5 enables automatic file removal. Directory deletion follows in phase 6.
+failures. The watcher supports automatic file and directory removal.
 
 ### Monitoring data structures
 
@@ -453,11 +461,10 @@ dispatcher exits.
 Main builds immutable commands after the debounce window. Repeated edits
 replace the pending INDEX for that path. A file deletion supersedes a pending
 index request, and recreation replaces the deletion with INDEX. A directory
-deletion cancels pending indexes under that directory. Dispatcher still ignores directory
-deletions, so only synthetic events exercise that cancellation rule.
+deletion cancels pending indexes under that directory. Pending deletes and queued commands remain in place.
 In phase 4, main sorts ready entries by last event time and puts each
 command directly into the worker FIFO. Main removes the pending entry
-only after the put succeeds. Worker executes INDEX and DELETE_FILE.
+only after the put succeeds. Worker executes INDEX, DELETE_FILE and DELETE_DIRECTORY.
 Unsupported operations stop the worker with a fatal error.
 
 | Type | Fields and meaning |

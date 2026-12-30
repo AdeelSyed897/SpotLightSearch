@@ -34,7 +34,10 @@ def test_filters_unrelated_events(docs):
     path = str(docs / "note.txt")
     for event in [
         DirCreatedEvent(path), DirModifiedEvent(path), DirMovedEvent("tmp", path),
-        FileOpenedEvent(path), DirDeletedEvent(path),
+        FileOpenedEvent(path), DirDeletedEvent(str(docs)),
+        DirDeletedEvent(str(docs.parent / "outside")),
+        DirDeletedEvent(str(docs / ".git")),
+        DirDeletedEvent(str(docs / "sub/node_modules/lib")),
         FileDeletedEvent(str(docs / ".git/note.txt")),
         FileDeletedEvent(str(docs / "script.py")),
         FileDeletedEvent(str(docs.parent / "outside.txt")),

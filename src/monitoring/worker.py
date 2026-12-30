@@ -45,6 +45,10 @@ class Worker(Thread):
             indexer.remove_file(command.path, only_if_missing=True)
             return
 
+        if command.operation == Operation.DELETE_DIRECTORY:
+            indexer.remove_directory(command.path)
+            return
+
         if command.operation != Operation.INDEX:
             raise NotImplementedError(f"Unsupported worker operation: {command.operation.name}")
 
