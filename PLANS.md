@@ -2,7 +2,7 @@
 
 ## Current Milestone
 
-Add command routing and automatic file and directory deletion to the
+Add startup reconciliation to the
 foreground watcher. Test with disposable directories. See the [Watchdog plan](docs/watchdog-plan.md)
 for thread responsibilities, shared resources and event flow.
 
@@ -126,7 +126,14 @@ then apply the shared proportional recency boost of up to 15%.
 7. **Complete.** Verified replacement saves, deletion, failures and shutdown.
    See [native watcher tests](docs/watchdog-plan.md#native-watcher-tests).
 
-Defer move optimization, old-path cleanup and reconciliation to the next milestone.
+## Startup reconciliation
+
+1. **Complete.** Retrieve ordered SQLite paths and modification times for one root.
+2. Stream directory traversal and verify remaining inventory entries before cleanup.
+3. Queue RECONCILE at watcher startup.
+4. Test changes during downtime and startup with disposable stores.
+
+Move optimization and live old-path cleanup remain deferred.
 
 ## Deferred work
 

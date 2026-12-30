@@ -88,6 +88,18 @@ class SQLiteStore:
                 DO UPDATE SET mtime_ns = excluded.mtime_ns
             """, (file_path, mtime_ns))
 
+    def get_indexed_files(self, directory: str | Path) -> dict[str, int]:
+        """Return descendant paths in binary order with their stored nanosecond mtimes."""
+        root = str(Path(directory).expanduser().resolve()).rstrip("/")
+        # '0' immediately follows '/' in SQLite's binary ordering.
+        rows = self.conn.execute("""
+            SELECT file_path, mtime_ns
+            FROM indexed_files
+            WHERE file_path >= ? AND file_path < ?
+            ORDER BY file_path
+        """, (root + "/", root + "0"))
+        return dict(rows)
+
     # return modification time of file
     def get_file_mtime(self, file_path: str):
         file_path = str(Path(file_path).resolve())

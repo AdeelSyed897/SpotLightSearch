@@ -405,6 +405,14 @@ When input or output is redirected, the CLI prints paths without opening files.
 
 Selection and macOS file opening belong in `search.py`.
 
+## Startup reconciliation
+
+`SQLiteStore.get_indexed_files(root)` reads `indexed_files` into one
+`dict[str, int]` mapping absolute paths to stored nanosecond mtimes.
+SQLite orders the rows by path so descendants stay together even after
+the planned traversal pops encountered paths. Remaining keys are candidates
+for verification. The inventory query alone makes no changes.
+
 ## File Removal
 
 Call `Indexer.remove_file(path)` with the indexed path, even after the file
