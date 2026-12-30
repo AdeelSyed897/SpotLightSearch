@@ -8,8 +8,8 @@ for thread responsibilities, shared resources and event flow.
 
 The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
-LanceDB reads have regression coverage. Dispatcher callbacks now record
-eligible paths. Main can enqueue quiet paths through the debounce scheduler.
+LanceDB reads have regression coverage. Dispatcher sends eligible events to main through a FIFO.
+Main owns the timestamp dictionary and schedules quiet paths.
 The worker processes queued paths. Run `watch.py` from a disposable workspace.
 
 ## Completed
@@ -118,7 +118,7 @@ then apply the shared proportional recency boost of up to 15%.
 ## Next Steps
 
 1. **Complete.** Define and test the [monitoring data structures](docs/plan_context.md#monitoring-data-structures).
-2. Add the dispatcher FIFO and give main exclusive ownership of pending state.
+2. **Complete.** Add the dispatcher FIFO and give main exclusive ownership of pending state.
 3. Consolidate events into pending changes and build debounced commands.
 4. Switch the worker FIFO and worker routing to commands together.
 5. Verify absence before automatically removing an indexed file.

@@ -420,8 +420,8 @@ reindex a file that still exists or has been restored.
 
 ## Foreground Filesystem Monitoring
 
-`watch.py` runs a foreground Watchdog/FSEvents process with an
-in-memory queue and one worker that owns the Indexer and SQLite connection.
+`watch.py` runs a foreground Watchdog/FSEvents process with two
+application queues and one worker that owns the Indexer and SQLite connection.
 Current ranking is accepted for this milestone. Live LanceDB readers now
 check for updates on each read and discover a table created after startup.
 
@@ -436,8 +436,15 @@ failures. Automatic removal is planned for phases 5 and 6.
 ### Monitoring data structures
 
 Phase 1 defines the types in [commands.py](../src/monitoring/commands.py).
-The running watcher still shares a locked timestamp dictionary and queues
-paths. The following flow describes the planned integration.
+Phase 2 gives main exclusive ownership of the timestamp dictionary.
+Dispatcher publishes events to a thread-safe FIFO. Main consumes a batch
+before each debounce pass, using the original receipt times. Worker still
+receives paths. Shutdown drains accepted events after dispatcher exits.
+
+    Dispatcher → Queue[FileEvent] → Main → dict[Path, float]
+    Main → Queue[Path | None] → Worker → Indexer
+
+Phases 3 and 4 will introduce the following flow.
 
     Dispatcher → Queue[FileEvent] → Main → dict[Path, PendingChange]
     Main → Queue[Command | None] → Worker → Indexer

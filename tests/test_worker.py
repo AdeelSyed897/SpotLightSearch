@@ -12,7 +12,7 @@ from src.vector_store import VectorStore
 
 def test_worker_indexes_fifo_and_continues_after_bad_input(docs, write_doc, caplog):
     scheduler = DebounceScheduler(debounceBuffer=0)
-    events = SpotlightEvents(docs, scheduler.pending_files, scheduler.lock)
+    events = SpotlightEvents(docs, scheduler.dispatcher_queue)
     good = write_doc("lease.md", "monthly rent")
     bad = write_doc("broken.txt", b"\xff")
     empty = write_doc("empty.txt", "")
@@ -48,7 +48,7 @@ def test_worker_indexes_fifo_and_continues_after_bad_input(docs, write_doc, capl
 
 def test_main_can_queue_paths_during_worker_initialization(docs, monkeypatch):
     scheduler = DebounceScheduler(debounceBuffer=0)
-    events = SpotlightEvents(docs, scheduler.pending_files, scheduler.lock)
+    events = SpotlightEvents(docs, scheduler.dispatcher_queue)
     initializing = Event()
     resume = Event()
     indexer = Mock()

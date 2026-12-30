@@ -16,7 +16,8 @@ POLL_INTERVAL = 0.1
 
 
 def _finish_work(scheduler, worker):
-    # The dispatcher has stopped, so no new paths can enter pending_files.
+    # Dispatcher has stopped. Include events accepted since the last scheduling pass.
+    scheduler.process_events()
     while scheduler.pending_files and worker.is_alive():
         scheduler.enqueue_ready()
         time.sleep(POLL_INTERVAL)
@@ -38,7 +39,7 @@ def watch(root: Path, stopping):
         raise NotADirectoryError(f"Directory not found: {root}")
 
     scheduler = DebounceScheduler()
-    events = SpotlightEvents(root, scheduler.pending_files, scheduler.lock)
+    events = SpotlightEvents(root, scheduler.dispatcher_queue)
     observer = Observer()
     observer.schedule(events, str(root), recursive=True)
     worker = Worker(scheduler.work_queue)

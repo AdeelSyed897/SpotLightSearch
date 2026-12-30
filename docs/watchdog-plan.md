@@ -1,13 +1,12 @@
 # Watchdog plan
 
-Dispatcher callbacks record creates, edits and move destinations in the
-pending dictionary. The debounce scheduler and FIFO are implemented.
-The worker consumes the FIFO. Run `watch.py <directory>` in the foreground.
-Search runs separately with its own connections.
+Dispatcher sends creates, edits and moves with eligible destinations to
+main through a FIFO. Main alone owns the pending timestamp dictionary.
+Worker consumes paths from a second FIFO. Run `watch.py <directory>` in the
+foreground. Search runs separately with its own connections.
 
-Phase 1 defines the [monitoring data structures](plan_context.md#monitoring-data-structures).
-The sections below describe the current runtime. In phase 2, dispatcher
-will send events through a FIFO and main will own the dictionary exclusively.
+See [monitoring data structures](plan_context.md#monitoring-data-structures)
+for the current phase and planned command routing.
 
 ## Threads
 
@@ -17,7 +16,7 @@ processing code at startup. The dispatcher runs that code for each event.
 | Thread | Responsibility |
 |---|---|
 | Emitter | Translate macOS FSEvents notifications into events on Watchdog’s internal queue. |
-| Dispatcher | Consume events from Watchdog’s queue. Filter by root, ignored directories and supported extensions. Record affected paths and return immediately. |
+| Dispatcher | Consume events from Watchdog’s queue. Filter by root, ignored directories and supported extensions. Publish timestamped file events to main. |
 | Main | Start the emitter and dispatcher through Watchdog and supervise the worker. Check debounce deadlines, enqueue ready paths and coordinate shutdown. |
 | Worker | Create and reuse one Indexer, embedding model and set of database connections. Block on the FIFO, process one path at a time and report failures. |
 
@@ -26,24 +25,25 @@ processing code at startup. The dispatcher runs that code for each event.
 | Resource | Producer or writer | Consumer | Synchronization |
 |---|---|---|---|
 | Watchdog event queue | Emitter | Dispatcher | Managed by Watchdog |
-| `pending_files[path] = last_event_time` | Dispatcher updates | Main reads and removes | One lock shared by these two threads |
-| Application FIFO of paths | Main | Worker | Thread-safe `queue.Queue` |
+| Dispatcher FIFO of `FileEvent` | Dispatcher | Main | Thread-safe `queue.Queue` |
+| `pending_files[path] = last_event_time` | Main | Main | Exclusive ownership |
+| Worker FIFO of paths | Main | Worker | Thread-safe `queue.Queue` |
 | Fatal error | Worker | Main | Read `worker.error` after joining worker |
 
 The worker never touches the pending dictionary. The dispatcher never
-touches the application FIFO. Only the worker uses the watcher’s Indexer.
+touches the worker FIFO. Only the worker uses the watcher’s Indexer.
 
 ## How a save reaches search
 
 1. The emitter puts a filesystem event on Watchdog’s queue.
-2. The dispatcher filters the event, then acquires the lock and sets
-   `pending_files[path] = time.monotonic()`.
-   Repeated events overwrite one entry and restart only that file’s timer.
-3. Main calls `DebounceScheduler.enqueue_ready()` every 100 ms. Under the
-   lock it collects and removes paths quiet for at least 500 ms by default.
-   This delay is configurable in seconds. After releasing the lock, main
-   queues the batch by oldest last event first, preserving dictionary order
-   for ties. The FIFO is unbounded, so sustained bursts can grow the backlog.
+2. Dispatcher filters the event and queues a frozen `FileEvent` stamped
+   with `time.monotonic()`. A move retains both endpoints when available.
+3. Main calls `enqueue_ready()` every 100 ms. It processes the number of
+   events waiting at the start of the pass. Later arrivals wait until the
+   next pass. Repeated saves update only the affected path’s timestamp.
+   For moves, main currently schedules only the destination. Paths quiet
+   for 500 ms by default enter the worker FIFO oldest timestamp first.
+   Both queues are unbounded, so sustained bursts can grow the backlog.
 4. The worker waits on `get()` and passes each path to the Indexer. The
    Indexer handles validation, unchanged-file skips and storage writes.
    The worker calls `task_done()` after each job and waits again.
@@ -69,7 +69,8 @@ and outstanding work. Queued paths are held in memory only.
 ## Shutdown and rollout
 
 On Ctrl-C or SIGTERM, main asks Watchdog to stop the emitter and dispatcher, waits for
-both to exit, finishes scheduling pending paths, then queues `None`.
+both to exit, drains the dispatcher FIFO, finishes scheduling pending paths,
+then queues `None` for worker.
 The worker closes SQLite before exiting. Main joins the worker and checks
 for errors before reporting a clean shutdown.
 

@@ -1,45 +1,52 @@
 import os
 import time
 from pathlib import Path
-from threading import Lock
+from queue import Queue
 
 from watchdog.events import FileSystemEventHandler
 
 from src.indexer import IGNORED_DIRECTORIES
+from src.monitoring.commands import EventType, FileEvent
 from src.parser import SUPPORTED_EXTENSIONS
 
-#modifciation for the internal dispatcher thread in watchdog
-class SpotlightEvents(FileSystemEventHandler):
-    """Dispatcher callbacks for files that may need indexing."""
 
-    def __init__(self, root: Path, pending_files: dict[Path, float], lock: Lock):
+class SpotlightEvents(FileSystemEventHandler):
+    """Dispatcher publishes eligible file events for main to schedule."""
+
+    def __init__(self, root: Path, dispatcher_queue: Queue[FileEvent]):
         super().__init__()
         self.root = Path(os.path.abspath(root))
-        self.pending_files = pending_files
-        self.lock = lock
+        self.dispatcher_queue = dispatcher_queue
 
     def on_created(self, event):
         if not event.is_directory:
-            self._record(event.src_path)
+            self._record(EventType.CREATED, event.src_path)
 
     def on_modified(self, event):
         if not event.is_directory:
-            self._record(event.src_path)
+            self._record(EventType.MODIFIED, event.src_path)
 
     def on_moved(self, event):
-        # Editors may save by renaming a temporary file over the original.
-        if not event.is_directory:
-            self._record(event.dest_path)
+        if event.is_directory or not event.dest_path:
+            return
+        if event.src_path:
+            self._record(EventType.MOVED, event.src_path, event.dest_path)
+        else:
+            self._record(EventType.CREATED, event.dest_path)
 
-    def _record(self, raw_path):
-        # Filter by name without opening or resolving files on the dispatcher.
+    def _record(self, event_type, raw_path, raw_destination=None):
+        # Filter the destination so an editor's temporary source can be unsupported.
         path = Path(os.path.abspath(os.fsdecode(raw_path)))
-        if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        destination = None
+        if raw_destination:
+            destination = Path(os.path.abspath(os.fsdecode(raw_destination)))
+        target = destination or path
+        if target.suffix.lower() not in SUPPORTED_EXTENSIONS:
             return
-        if not path.parent.is_relative_to(self.root):
+        if not target.parent.is_relative_to(self.root):
             return
-        if IGNORED_DIRECTORIES.intersection(path.parent.relative_to(self.root).parts):
+        if IGNORED_DIRECTORIES.intersection(target.parent.relative_to(self.root).parts):
             return
 
-        with self.lock:
-            self.pending_files[path] = time.monotonic()
+        event = FileEvent(event_type, path, time.monotonic(), destination)
+        self.dispatcher_queue.put_nowait(event)
