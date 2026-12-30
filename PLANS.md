@@ -2,8 +2,8 @@
 
 ## Current Milestone
 
-Implement foreground Watchdog/FSEvents monitoring, starting with file
-events on disposable directories. See the [Watchdog plan](docs/watchdog-plan.md)
+Add command routing and automatic file and directory deletion to the
+foreground watcher. Test with disposable directories. See the [Watchdog plan](docs/watchdog-plan.md)
 for thread responsibilities, shared resources and event flow.
 
 The user accepted current ranking for this milestone. Revisit the known
@@ -117,10 +117,15 @@ then apply the shared proportional recency boost of up to 15%.
 
 ## Next Steps
 
-1. Define safe cleanup for deleted files and old paths after moves.
-   Verify atomic saves and inaccessible roots in temporary stores.
-2. Add directory operations and startup reconciliation.
-3. Review the results before enabling monitoring of personal folders.
+1. **Complete.** Define and test the [monitoring data structures](docs/plan_context.md#monitoring-data-structures).
+2. Add the dispatcher FIFO and give main exclusive ownership of pending state.
+3. Consolidate events into pending changes and build debounced commands.
+4. Switch the worker FIFO and worker routing to commands together.
+5. Verify absence before automatically removing an indexed file.
+6. Handle directory deletion and protect unrelated or inaccessible subtrees.
+7. Test the complete flow, including replacement saves, failures and shutdown.
+
+Defer move optimization, old-path cleanup and reconciliation to the next milestone.
 
 ## Deferred work
 

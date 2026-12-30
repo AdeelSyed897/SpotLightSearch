@@ -431,7 +431,33 @@ Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
 transfer quiet paths into the FIFO. The worker calls `Indexer.index_file_result()`
 to distinguish unchanged files, successful writes and recoverable input
-failures. Startup scans and automatic removal remain deferred.
+failures. Automatic removal is planned for phases 5 and 6.
+
+### Monitoring data structures
+
+Phase 1 defines the types in [commands.py](../src/monitoring/commands.py).
+The running watcher still shares a locked timestamp dictionary and queues
+paths. The following flow describes the planned integration.
+
+    Dispatcher → Queue[FileEvent] → Main → dict[Path, PendingChange]
+    Main → Queue[Command | None] → Worker → Indexer
+
+| Type | Fields and meaning |
+|---|---|
+| `FileEvent` | Frozen observation. `event_type` uses `EventType` (created, modified, deleted or moved). Dispatcher records the original `path`, monotonic `timestamp`, optional move `destination` and `is_directory` flag. |
+| `PendingChange` | Mutable entry owned by main. The dictionary key is the current path. `operation` records intended work, `last_event` controls debounce eligibility, `source` retains a move origin and `content_changed` carries evidence of edits. |
+| `Command` | Frozen instruction. Main copies the dictionary key into `path` and includes `operation`, `source` and `content_changed`. Worker needs no debounce timestamp. `None` remains the shutdown sentinel. |
+
+`Operation` defines six commands. This milestone covers `INDEX`, `DELETE_FILE`
+and `DELETE_DIRECTORY`. The enum reserves `MOVE_FILE`, `MOVE_DIRECTORY`
+and `RECONCILE` for later. Defining a command does not enable it.
+
+For a move from A to B, dispatcher records `path=A, destination=B`.
+Main keys the pending change by B and retains `source=A`. Worker would
+receive `path=B, source=A`. An earlier edit can set `content_changed=True`
+so the move refreshes the content. A false flag alone cannot establish
+that stored embeddings are safe to reuse. Only move events accept and
+require a destination, and only move commands accept and require a source.
 
 ## Deferred Ideas
 

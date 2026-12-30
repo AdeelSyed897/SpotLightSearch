@@ -5,6 +5,10 @@ pending dictionary. The debounce scheduler and FIFO are implemented.
 The worker consumes the FIFO. Run `watch.py <directory>` in the foreground.
 Search runs separately with its own connections.
 
+Phase 1 defines the [monitoring data structures](plan_context.md#monitoring-data-structures).
+The sections below describe the current runtime. In phase 2, dispatcher
+will send events through a FIFO and main will own the dictionary exclusively.
+
 ## Threads
 
 Watchdog manages the emitter and dispatcher. Main registers our event
