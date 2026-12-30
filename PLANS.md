@@ -129,7 +129,7 @@ then apply the shared proportional recency boost of up to 15%.
 ## Startup reconciliation
 
 1. **Complete.** Retrieve ordered SQLite paths and modification times for one root.
-2. Stream directory traversal and verify remaining inventory entries before cleanup.
+2. **Complete.** Stream directory traversal and verify remaining inventory entries before cleanup.
 3. Queue RECONCILE at watcher startup.
 4. Test changes during downtime and startup with disposable stores.
 

@@ -52,6 +52,16 @@ class IndexSummary:
     def failed(self):
         return len(self.failures)
 
+    def record(self, path: Path, result: FileResult):
+        if result.error is not None:
+            reason = " ".join(str(result.error).split())[:160]
+            self.failures.append((str(path), f"{type(result.error).__name__}: {reason}"))
+        elif result.status == "unchanged":
+            self.unchanged += 1
+        else:
+            self.tiers[result.tier] += 1
+            self.chunks += result.chunks
+
     def report(self, heading):
         print(f"\n{heading}  ({self.elapsed:.1f}s)")
         print(f"Discovered: {self.discovered}   Indexed: {self.indexed}   "
@@ -182,6 +192,102 @@ class Indexer:
         self.sqlite_store.set_file_mtime(str(path), info.st_mtime_ns)
         return FileResult("indexed", tier, count)
 
+    def reconcile_directory(self, directory: str | Path) -> IndexSummary:
+        """Refresh one root and verify unmatched inventory entries before removal."""
+        start = time.monotonic()
+        root = Path(directory).expanduser().resolve(strict=True)
+        original = root.stat()
+        if not stat.S_ISDIR(original.st_mode):
+            raise NotADirectoryError(f"Directory not found: {root}")
+
+        summary = IndexSummary()
+        # Map each indexed path to its saved modification time in nanoseconds.
+        remaining = self.sqlite_store.get_indexed_files(root)
+        blocked = set()
+
+        # os.walk calls this when it cannot read a directory. Protect its entire
+        # subtree because the scan cannot tell which files still exist there.
+        def directory_error(error):
+            folder = Path(error.filename or root)
+            blocked.add(folder)
+            summary.directory_errors.append((str(folder), str(error)))
+
+        for folder, dirs, files in os.walk(root, onerror=directory_error):
+            # Edit the list in place so os.walk skips these directories during DFS.
+            dirs[:] = [name for name in dirs if name not in IGNORED_DIRECTORIES]
+            for name in files:
+                path = Path(folder) / name
+                if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                    continue
+                # We saw this path, so exclude it from cleanup even if reading it
+                # fails below. A missing dictionary entry means the file is new.
+                stored = remaining.pop(str(path), None)
+                try:
+                    info = path.lstat()
+                except OSError as error:
+                    summary.failures.append((str(path), str(error)))
+                    continue
+                # lstat inspects the link itself, so this skips symlinks and special files.
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                summary.discovered += 1
+                if stored == info.st_mtime_ns:
+                    summary.unchanged += 1
+                else:
+                    # We already checked the saved timestamp. Skip a second SQLite lookup.
+                    summary.record(path, self._index_file(path, force_refresh=True))
+
+        # Compare device and inode before cleanup in case the root was replaced.
+        if root not in blocked:
+            try:
+                if not os.path.samestat(original, root.lstat()):
+                    raise OSError("Root changed during reconciliation")
+            except OSError as error:
+                summary.directory_errors.append((str(root), str(error)))
+            else:
+                self._remove_unseen(root, remaining, blocked)
+
+        summary.elapsed = time.monotonic() - start
+        return summary
+
+    def _remove_unseen(self, root: Path, remaining: dict[str, int], blocked: set[Path]):
+        # SQLite returned paths in order, so each missing subtree is contiguous.
+        last_removed_directory = None
+        for key in remaining:
+            path = Path(key)
+            if last_removed_directory is not None and last_removed_directory in path.parents:
+                continue
+            if IGNORED_DIRECTORIES.intersection(path.parent.relative_to(root).parts):
+                continue
+            if blocked and any(parent in blocked for parent in path.parents):
+                continue
+
+            # An unseen path is only a deletion candidate. Verify it on disk first.
+            missing = self._missing_subtree(path, root)
+            if missing == path:
+                self.remove_file(path, only_if_missing=True)
+            elif missing is not None:
+                # One bulk delete covers every indexed file under the missing ancestor.
+                self.remove_directory(missing)
+                last_removed_directory = missing
+
+    def _missing_subtree(self, path: Path, root: Path) -> Path | None:
+        """Walk up only as far as the first existing ancestor."""
+        missing = None
+        while path != root:
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                # Keep the highest missing path so far, stopping below the watched root.
+                missing = path
+                path = path.parent
+            except OSError as error:
+                logger.warning("Could not verify %s: %s", path, error)
+                return None
+            else:
+                break
+        return missing
+
     def index_directory(self, directory_path: str) -> IndexSummary:
         root = Path(directory_path).expanduser()
         if not root.is_dir():
@@ -214,14 +320,7 @@ class Indexer:
                       dynamic_ncols=True, postfix=f"{len(paths)} left") as bar:
                 for i, path in enumerate(paths, 1):
                     result = self._index_file(path)
-                    if result.error is not None:
-                        reason = " ".join(str(result.error).split())[:160]
-                        summary.failures.append((str(path), f"{type(result.error).__name__}: {reason}"))
-                    elif result.status == "unchanged":
-                        summary.unchanged += 1
-                    else:
-                        summary.tiers[result.tier] += 1
-                        summary.chunks += result.chunks
+                    summary.record(path, result)
                     bar.set_postfix_str(f"{len(paths) - i} left", refresh=False)
                     bar.update()
             heading = "Indexing complete"

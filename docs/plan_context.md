@@ -410,8 +410,17 @@ Selection and macOS file opening belong in `search.py`.
 `SQLiteStore.get_indexed_files(root)` reads `indexed_files` into one
 `dict[str, int]` mapping absolute paths to stored nanosecond mtimes.
 SQLite orders the rows by path so descendants stay together even after
-the planned traversal pops encountered paths. Remaining keys are candidates
-for verification. The inventory query alone makes no changes.
+`Indexer.reconcile_directory(root)` pops encountered paths during a streaming
+walk. It compares stored nanosecond timestamps before parsing. Files with
+identical timestamps are skipped, including offline replacements that
+preserve mtime.
+
+The Indexer verifies remaining paths, walking upward only to the first
+existing ancestor within the root. It remembers the last bulk-deleted
+directory to skip subsequent descendants. Failed directory scans protect
+the affected subtrees. A changed or missing root at the end of traversal
+prevents cleanup. The inventory comes from SQLite, so vector-only orphans
+after partial writes remain outside this pass. Watcher integration is pending.
 
 ## File Removal
 
