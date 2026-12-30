@@ -123,8 +123,8 @@ then apply the shared proportional recency boost of up to 15%.
 4. **Complete.** Switch the worker FIFO and worker routing to commands together.
 5. **Complete.** Verify absence before automatically removing an indexed file.
 6. **Complete.** Handle directory deletion and protect unrelated or inaccessible subtrees.
-7. **In progress.** Native edits, deletions and shutdown passed. Resolve the
-   [replacement save failure](docs/watchdog-plan.md#native-watcher-tests) before closing this milestone.
+7. **Complete.** Verified replacement saves, deletion, failures and shutdown.
+   See [native watcher tests](docs/watchdog-plan.md#native-watcher-tests).
 
 Defer move optimization, old-path cleanup and reconciliation to the next milestone.
 

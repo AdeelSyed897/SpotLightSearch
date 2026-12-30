@@ -50,8 +50,8 @@ touches the worker FIFO. Only the worker uses the watcher’s Indexer.
    Both queues are unbounded, so sustained bursts can grow the backlog.
 4. The worker waits on `get()` and passes each INDEX command’s path to the Indexer. The
    Indexer handles validation, unchanged-file skips and storage writes.
-   For DELETE_FILE, worker calls `Indexer.remove_file(path, only_if_missing=True)`. A present
-   file or unavailable parent leaves the index intact. DELETE_DIRECTORY
+   For DELETE_FILE, worker calls `Indexer.remove_file(path, only_if_missing=True)`. An existing
+   regular file is refreshed even if its mtime matches. Unverified paths are skipped. DELETE_DIRECTORY
    uses the same check before bulk removal from both stores.
    An unsupported operation stops the worker with a fatal error. Worker
    calls `task_done()` for every item it takes, including `None`.
@@ -90,9 +90,9 @@ share temporary stores and use synthetic embeddings.
 
 Creation, direct edits, deletion, recreation, sibling preservation and SIGINT
 shutdown passed. An atomic replacement produced MOVED, MODIFIED, then DELETED
-for the destination. Main retained DELETE_FILE. The new file existed, so
-worker preserved the old keyword content and vector without refreshing them.
-The default suite covers the opposite event order and explicit retry after
+for the destination. Main retained DELETE_FILE. The Indexer now refreshes the
+replacement, and the native test verified both keyword and vector updates.
+The default suite covers both event orders and explicit retry after
 a partial deletion failure. There is no automatic retry.
 
 Old-path cleanup after moves remains deferred.

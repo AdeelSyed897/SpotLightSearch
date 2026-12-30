@@ -412,8 +412,10 @@ has disappeared. It leaves the source file untouched. Repeated calls are safe.
 Directory scans do not automatically remove missing paths.
 
 Watcher deletions use `Indexer.remove_file(path, only_if_missing=True)`. Only a missing leaf
-under an accessible canonical parent qualifies. An existing entry (including
-a dangling symlink) or failed verification preserves the index. Both stores
+under an accessible canonical parent qualifies for removal. A regular file
+at the same path triggers a refresh even when mtime matches because atomic
+replacement can end with a deletion event. Symlinks, other nonregular
+entries and failed verification preserve the index. Both stores
 delete the same exact key without resolving a replacement symlink. A save
 after verification still needs a later event to refresh the index.
 

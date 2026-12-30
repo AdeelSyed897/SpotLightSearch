@@ -1,7 +1,8 @@
+import os
 from unittest.mock import Mock
 
 import pytest
-from watchdog.events import DirDeletedEvent, FileCreatedEvent, FileDeletedEvent, FileMovedEvent
+from watchdog.events import DirDeletedEvent, FileCreatedEvent, FileDeletedEvent, FileModifiedEvent, FileMovedEvent
 
 import watch
 from src.monitoring.worker import Worker
@@ -135,3 +136,27 @@ def test_shutdown_reports_failed_directory_delete_and_allows_retry(
     assert indexer.vector_store.table.count_rows() == 1
     watch.watch(docs, lambda: True)
     check_file(path, 0, present=False)
+
+
+def test_atomic_save_ending_in_delete_refreshes_same_mtime(docs, indexer, write_doc, check_file, observer):
+    path = write_doc("notes.md", "garden")
+    indexer.index_file(path)
+    stamp = path.stat().st_mtime_ns
+
+    def replace():
+        events, _ = observer.schedule.call_args.args
+        draft = write_doc("draft.tmp", "monthly rent")
+        os.utime(draft, ns=(stamp, stamp))
+        draft.replace(path)
+        events.dispatch(FileMovedEvent(str(draft), str(path)))
+        events.dispatch(FileModifiedEvent(str(path)))
+        events.dispatch(FileDeletedEvent(str(path)))
+
+    observer.start.side_effect = replace
+    watch.watch(docs, lambda: True)
+    check_file(path, 1)
+    assert not indexer.sqlite_store.search("garden")
+    assert indexer.sqlite_store.search("rent")[0][0] == str(path)
+    hits = indexer.vector_store.search(indexer.embedder.embed_chunks(["lease"])[0])
+    assert len(hits) == 1 and hits[0]["_distance"] < 1e-6
+    assert indexer.index_file_result(path).status == "unchanged"

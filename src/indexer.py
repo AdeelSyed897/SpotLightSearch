@@ -6,6 +6,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from pypdf.errors import DependencyError, PyPdfError
 from tqdm import tqdm
@@ -85,11 +86,18 @@ class Indexer:
         return result.chunks
 
     def remove_file(self, file_path: str | Path, *, only_if_missing: bool = False) -> None:
-        """Forget one indexed path. Watcher requests require confirmed absence."""
+        """Forget one indexed path. Refresh regular files that survived a watcher delete."""
         path = Path(file_path).expanduser()
         if only_if_missing:
             path = path.absolute()
-            if not self._confirmed_missing(path):
+            state = self._deletion_state(path)
+            if state == "regular":
+                # Atomic replacements can preserve the old mtime and end with DELETE.
+                result = self._index_file(path, force_refresh=True)
+                if result.error is not None:
+                    logger.warning("Could not refresh %s: %s", path, result.error)
+                return
+            if state != "missing":
                 return
         else:
             path = path.resolve()
@@ -98,25 +106,27 @@ class Indexer:
         self.sqlite_store.remove_file(str(path))
         self.vector_store.remove_file(str(path))
 
-    def _confirmed_missing(self, path: Path) -> bool:
-        """Require a missing leaf and an accessible, unredirected parent."""
+    def _deletion_state(self, path: Path) -> Literal["missing", "regular", "skip"]:
+        """Check the parent and inspect the leaf without following symlinks."""
         try:
-            path.lstat()
-        except FileNotFoundError:
-            try:
-                if path.parent.resolve(strict=True) == path.parent and path.parent.is_dir():
-                    return True
+            if path.parent.resolve(strict=True) != path.parent or not path.parent.is_dir():
                 logger.warning("Unsafe deletion parent: %s", path.parent)
-            except (OSError, RuntimeError) as error:
-                logger.warning("Could not verify parent of %s: %s", path, error)
-        except OSError as error:
+                return "skip"
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                # The parent could have disappeared during the check.
+                path.parent.stat()
+                return "missing"
+        except (OSError, RuntimeError) as error:
             logger.warning("Could not verify deletion of %s: %s", path, error)
-        return False
+            return "skip"
+        return "regular" if stat.S_ISREG(info.st_mode) else "skip"
 
     def remove_directory(self, directory: str | Path) -> None:
         """Forget descendants only after confirming the directory is gone."""
         path = Path(directory).expanduser().absolute()
-        if not self._confirmed_missing(path):
+        if self._deletion_state(path) != "missing":
             return
 
         # In binary order '0' immediately follows '/', bounding the exact subtree.
@@ -125,16 +135,21 @@ class Indexer:
         self.sqlite_store.remove_directory(lower, upper)
         self.vector_store.remove_directory(lower, upper)
 
-    def _index_file(self, path: Path) -> FileResult:
+    def _index_file(self, path: Path, *, force_refresh: bool = False) -> FileResult:
         try:
-            path = path.resolve()
-            info = path.stat()
+            if force_refresh:
+                if path.resolve(strict=True) != path:
+                    return FileResult("failed", error=ValueError("Redirected replacement path"))
+                info = path.lstat()
+            else:
+                path = path.resolve()
+                info = path.stat()
         except (FileNotFoundError, PermissionError, NotADirectoryError) as error:
             return FileResult("failed", error=error)
 
         if not stat.S_ISREG(info.st_mode):
             return FileResult("failed", error=ValueError("Not a regular file"))
-        if self.sqlite_store.get_file_mtime(str(path)) == info.st_mtime_ns:
+        if not force_refresh and self.sqlite_store.get_file_mtime(str(path)) == info.st_mtime_ns:
             logger.debug("Unchanged: %s", path)
             return FileResult("unchanged")
 
