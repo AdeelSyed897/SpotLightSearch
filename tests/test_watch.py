@@ -1,4 +1,5 @@
 import os
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
@@ -42,6 +43,56 @@ def test_invalid_root_never_starts_monitoring(docs, observer):
     with pytest.raises(NotADirectoryError):
         watch.watch(docs / "missing", lambda: False)
     observer.start.assert_not_called()
+
+
+def test_startup_reconciles_without_events(docs, observer, write_doc, indexer, check_file):
+    existing = write_doc("existing.md", "garden")
+    watch.watch(docs, lambda: True)
+    # The reader predates the first LanceDB table. Discover it via a live query.
+    hits = indexer.vector_store.search(indexer.embedder.embed_chunks(["garden"])[0])
+    assert [hit["file_path"] for hit in hits] == [str(existing)]
+    check_file(existing, 1)
+
+
+def test_live_save_queues_behind_startup_scan(docs, observer, monkeypatch):
+    scanning = Event()
+    resume = Event()
+    scheduler = watch.DebounceScheduler(debounceBuffer=0)
+    monkeypatch.setattr(watch, "DebounceScheduler", lambda: scheduler)
+    indexer = Mock()
+    monkeypatch.setattr("src.monitoring.worker.Indexer", lambda: indexer)
+    calls = []
+    path = docs / "during.md"
+
+    def scan(root):
+        observer.start.assert_called_once()
+        calls.append(("scan", root))
+        scanning.set()
+        assert resume.wait(timeout=5)
+        return Mock(directory_errors=[], failures=[])
+
+    save_sent = Event()
+
+    def save_while_scanning():
+        assert scanning.wait(timeout=5)
+        if not save_sent.is_set():
+            save_sent.set()
+            events, _ = observer.schedule.call_args.args
+            events.dispatch(FileCreatedEvent(str(path)))
+            return False
+        assert scheduler.work_queue.qsize() == 1
+        resume.set()
+        return True
+
+    def index(file):
+        calls.append(("index", file))
+        return Mock(error=None)
+
+    indexer.reconcile_directory.side_effect = scan
+    indexer.index_file_result.side_effect = index
+    watch.watch(docs, save_while_scanning)
+    assert calls == [("scan", docs), ("index", path)]
+    assert scheduler.work_queue.unfinished_tasks == 0
 
 
 @pytest.mark.parametrize("failure", ["start", "emitter", "dispatcher"])
@@ -121,7 +172,7 @@ def test_shutdown_reports_failed_directory_delete_and_allows_retry(
 ):
     path = write_doc("CS/a.md", "lease")
     indexer.index_file(path)
-    path.parent.rename(docs / "away")
+    path.parent.rename(docs.parent / "away")
 
     def delete():
         events, _ = observer.schedule.call_args.args

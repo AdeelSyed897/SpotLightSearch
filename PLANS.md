@@ -10,7 +10,7 @@ The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
 LanceDB reads have regression coverage. Dispatcher sends eligible events to main through a FIFO.
 Main consolidates pending changes and builds commands for quiet paths.
-The worker executes INDEX, DELETE_FILE and DELETE_DIRECTORY commands and stops on unsupported operations. Run `watch.py` from a disposable workspace.
+The worker executes RECONCILE, INDEX, DELETE_FILE and DELETE_DIRECTORY commands and stops on unsupported operations. Run `watch.py` from a disposable workspace.
 
 ## Completed
 
@@ -130,7 +130,7 @@ then apply the shared proportional recency boost of up to 15%.
 
 1. **Complete.** Retrieve ordered SQLite paths and modification times for one root.
 2. **Complete.** Stream directory traversal and verify remaining inventory entries before cleanup.
-3. Queue RECONCILE at watcher startup.
+3. **Complete.** Queue RECONCILE at watcher startup.
 4. Test changes during downtime and startup with disposable stores.
 
 Move optimization and live old-path cleanup remain deferred.

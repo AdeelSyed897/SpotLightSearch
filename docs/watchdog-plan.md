@@ -67,7 +67,10 @@ We accept duplicate jobs and temporary stale results for the first version.
 ## Worker lifecycle
 
 Main starts worker and proceeds immediately to start the emitter and
-dispatcher. The FIFO holds commands while worker initializes its Indexer.
+dispatcher. Once both start, main queues RECONCILE for the watched root.
+Worker scans once using its own Indexer. Main continues debouncing events
+and queues live commands behind the scan. Shutdown waits for both the
+scan and accepted events to finish.
 Worker logs recoverable file failures and continues. On fatal failure,
 including initialization failure, worker saves the error and exits.
 Main checks `worker.is_alive()` during scheduling. If worker exits
@@ -96,5 +99,5 @@ The default suite covers both event orders and explicit retry after
 a partial deletion failure. There is no automatic retry.
 
 Old-path cleanup after moves remains deferred.
-Preserve entries when a root is inaccessible. Directory changes, startup
-reconciliation and recovery from partial writes remain open.
+Preserve entries when a root is inaccessible. Periodic reconciliation and recovery
+from partial writes remain open.

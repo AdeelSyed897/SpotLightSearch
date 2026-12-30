@@ -41,6 +41,14 @@ class Worker(Thread):
                 self.work_queue.task_done()
 
     def _execute(self, indexer: Indexer, command: Command):
+        if command.operation == Operation.RECONCILE:
+            summary = indexer.reconcile_directory(command.path)
+            for path, reason in summary.directory_errors:
+                logger.warning("Could not scan %s: %s", path, reason)
+            for path, reason in summary.failures:
+                logger.warning("Could not index %s: %s", path, reason)
+            return
+
         if command.operation == Operation.DELETE_FILE:
             indexer.remove_file(command.path, only_if_missing=True)
             return

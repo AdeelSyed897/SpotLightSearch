@@ -8,6 +8,7 @@ from pathlib import Path
 
 from watchdog.observers import Observer
 
+from src.monitoring.commands import Command, Operation
 from src.monitoring.events import SpotlightEvents
 from src.monitoring.scheduler import DebounceScheduler
 from src.monitoring.worker import Worker
@@ -48,6 +49,8 @@ def watch(root: Path, stopping):
     try:
         observer.start()
         try:
+            # Capture events before scanning. Main queues live commands behind this scan.
+            scheduler.work_queue.put_nowait(Command(Operation.RECONCILE, root))
             print(f"Watching {root} for changes. Press Ctrl-C to stop.", flush=True)
             while not stopping():
                 if not worker.is_alive():

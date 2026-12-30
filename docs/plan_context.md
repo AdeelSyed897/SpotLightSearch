@@ -420,7 +420,9 @@ existing ancestor within the root. It remembers the last bulk-deleted
 directory to skip subsequent descendants. Failed directory scans protect
 the affected subtrees. A changed or missing root at the end of traversal
 prevents cleanup. The inventory comes from SQLite, so vector-only orphans
-after partial writes remain outside this pass. Watcher integration is pending.
+after partial writes remain outside this pass. Main queues one RECONCILE
+after the emitter and dispatcher start, before scheduling live commands.
+Worker processes the scan first while main continues debouncing events.
 
 ## File Removal
 
@@ -483,7 +485,7 @@ index request, and recreation replaces the deletion with INDEX. A directory
 deletion cancels pending indexes under that directory. Pending deletes and queued commands remain in place.
 In phase 4, main sorts ready entries by last event time and puts each
 command directly into the worker FIFO. Main removes the pending entry
-only after the put succeeds. Worker executes INDEX, DELETE_FILE and DELETE_DIRECTORY.
+only after the put succeeds. Worker executes RECONCILE, INDEX, DELETE_FILE and DELETE_DIRECTORY.
 Unsupported operations stop the worker with a fatal error.
 
 | Type | Fields and meaning |
@@ -492,9 +494,7 @@ Unsupported operations stop the worker with a fatal error.
 | `PendingChange` | Mutable entry owned by main. The dictionary key is the current path. `operation` records intended work, `last_event` controls debounce eligibility, `source` retains a move origin and `content_changed` carries evidence of edits. |
 | `Command` | Frozen instruction. Main copies the dictionary key into `path` and includes `operation`, `source` and `content_changed`. Worker needs no debounce timestamp. `None` remains the shutdown sentinel. |
 
-`Operation` defines six commands. This milestone covers `INDEX`, `DELETE_FILE`
-and `DELETE_DIRECTORY`. The enum reserves `MOVE_FILE`, `MOVE_DIRECTORY`
-and `RECONCILE` for later. Defining a command does not enable it.
+`Operation` defines six commands. Only `MOVE_FILE` and `MOVE_DIRECTORY` remain reserved for later.
 
 For a move from A to B, dispatcher records `path=A, destination=B`.
 Main currently schedules INDEX for B. Once move routing is implemented,
