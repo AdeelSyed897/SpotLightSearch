@@ -1,6 +1,6 @@
 # Watchdog plan
 
-Dispatcher sends creates, edits and moves with eligible destinations to
+Dispatcher sends creates, edits, file deletions and moves with eligible destinations to
 main through a FIFO. Main alone owns the pending change dictionary.
 Worker consumes commands from a second FIFO. Run `watch.py <directory>` in the
 foreground. Search runs separately with its own connections.
@@ -44,10 +44,12 @@ touches the worker FIFO. Only the worker uses the watcher’s Indexer.
    For moves, main currently schedules only the destination. Paths quiet
    for 500 ms by default become immutable commands, oldest timestamp first.
    Main queues each command directly and then removes its pending entry.
-   Dispatcher still ignores deletions.
+   Dispatcher still ignores directory deletions.
    Both queues are unbounded, so sustained bursts can grow the backlog.
 4. The worker waits on `get()` and passes each INDEX command’s path to the Indexer. The
    Indexer handles validation, unchanged-file skips and storage writes.
+   For DELETE_FILE, worker calls `Indexer.remove_file(path, only_if_missing=True)`. A present
+   file or unavailable parent leaves the index intact.
    An unsupported operation stops the worker with a fatal error. Worker
    calls `task_done()` for every item it takes, including `None`.
 5. Subsequent searches read committed changes from SQLite and LanceDB.
@@ -82,6 +84,6 @@ watcher and search, with watched `docs/` and disposable `data/` as siblings.
 Test repeated saves, slow indexing, failures and shutdown. Verify real
 macOS events and search visibility across processes next.
 
-Define move and deletion handling before enabling automatic removal.
+Directory deletion and old-path cleanup after moves remain deferred.
 Preserve entries when a root is inaccessible. Directory changes, startup
 reconciliation and recovery from partial writes remain open.

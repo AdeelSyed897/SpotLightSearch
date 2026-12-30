@@ -1,5 +1,10 @@
 # SpotLightSearch Agent Instructions
 
+## Response Style
+
+Keep answers brief and direct. Skip project recaps and repeated explanations.
+Only go into depth when the user asks, for example with “explain in depth.”
+
 ## Project
 
 SpotLightSearch is a local macOS file-search engine inspired by

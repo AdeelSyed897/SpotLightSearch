@@ -2,7 +2,7 @@ from queue import Queue
 from unittest.mock import Mock
 
 from watchdog.events import (
-    DirCreatedEvent, DirModifiedEvent, DirMovedEvent, FileCreatedEvent,
+    DirCreatedEvent, DirDeletedEvent, DirModifiedEvent, DirMovedEvent, FileCreatedEvent,
     FileDeletedEvent, FileModifiedEvent, FileMovedEvent, FileOpenedEvent,
 )
 
@@ -34,7 +34,10 @@ def test_filters_unrelated_events(docs):
     path = str(docs / "note.txt")
     for event in [
         DirCreatedEvent(path), DirModifiedEvent(path), DirMovedEvent("tmp", path),
-        FileOpenedEvent(path), FileDeletedEvent(path),
+        FileOpenedEvent(path), DirDeletedEvent(path),
+        FileDeletedEvent(str(docs / ".git/note.txt")),
+        FileDeletedEvent(str(docs / "script.py")),
+        FileDeletedEvent(str(docs.parent / "outside.txt")),
         FileCreatedEvent(str(docs / "script.py")),
         FileModifiedEvent(str(docs / "sub/.git/note.txt")),
         FileCreatedEvent(str(docs / "../docs-other/note.txt")),

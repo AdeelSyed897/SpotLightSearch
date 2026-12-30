@@ -84,12 +84,33 @@ class Indexer:
             raise result.error
         return result.chunks
 
-    def remove_file(self, file_path: str | Path) -> None:
-        """Forget one indexed path, even if the source file is already gone."""
-        path = str(Path(file_path).expanduser().resolve())
-        # Clear the mtime first so a partial removal cannot cause a false skip.
-        self.sqlite_store.remove_file(path)
-        self.vector_store.remove_file(path)
+    def remove_file(self, file_path: str | Path, *, only_if_missing: bool = False) -> None:
+        """Forget one indexed path. Watcher requests require confirmed absence."""
+        path = Path(file_path).expanduser()
+        if only_if_missing:
+            path = path.absolute()
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                # A missing or redirected parent cannot confirm a file deletion.
+                try:
+                    if path.parent.resolve(strict=True) != path.parent:
+                        logger.warning("Skipping deletion through redirected parent: %s", path)
+                        return
+                except (OSError, RuntimeError) as error:
+                    logger.warning("Could not verify parent of %s: %s", path, error)
+                    return
+            except OSError as error:
+                logger.warning("Could not verify deletion of %s: %s", path, error)
+                return
+            else:
+                return
+        else:
+            path = path.resolve()
+
+        # Use one key for both stores and clear the mtime first for retries.
+        self.sqlite_store.remove_file(str(path))
+        self.vector_store.remove_file(str(path))
 
     def _index_file(self, path: Path) -> FileResult:
         try:

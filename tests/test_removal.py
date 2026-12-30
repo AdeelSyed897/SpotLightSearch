@@ -56,3 +56,48 @@ def test_vector_failure_after_sqlite_delete_is_retryable(indexer, write_doc, che
     assert indexer.vector_store.table.count_rows() == 1
     indexer.remove_file(path)
     check_file(path, 0, present=False)
+
+
+@pytest.mark.parametrize("error", [PermissionError, OSError])
+def test_unverified_deletion_preserves_index(indexer, write_doc, check_file, monkeypatch, error):
+    path = write_doc("note.md", "garden")
+    indexer.index_file(path)
+    with monkeypatch.context() as patch:
+        patch.setattr(type(path), "lstat", Mock(side_effect=error("unavailable")))
+        indexer.remove_file(path, only_if_missing=True)
+    check_file(path, 1)
+
+
+def test_missing_parent_preserves_index(indexer, write_doc, check_file):
+    path = write_doc("sub/note.md", "garden")
+    indexer.index_file(path)
+    moved = path.parent.rename(path.parent.with_name("away"))
+    indexer.remove_file(path, only_if_missing=True)
+    moved.rename(path.parent)
+    check_file(path, 1)
+
+
+def test_stale_delete_preserves_existing_entry(indexer, write_doc, check_file):
+    path = write_doc("note.md", "garden")
+    indexer.index_file(path)
+    indexer.remove_file(path, only_if_missing=True)
+    check_file(path, 1)
+
+
+def test_symlink_created_during_delete_cannot_redirect_removal(indexer, write_doc, check_file, monkeypatch):
+    path = write_doc("gone.md", "garden")
+    target = write_doc("target.md", "lease")
+    indexer.index_file(path)
+    indexer.index_file(target)
+    path.unlink()
+    remove = indexer.sqlite_store.remove_file
+
+    def replace_then_remove(key):
+        path.symlink_to(target)
+        remove(key)
+
+    monkeypatch.setattr(indexer.sqlite_store, "remove_file", replace_then_remove)
+    indexer.remove_file(path, only_if_missing=True)
+    path.unlink()
+    check_file(path, 0, present=False)
+    check_file(target, 1)

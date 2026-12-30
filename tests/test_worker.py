@@ -2,7 +2,7 @@ from threading import Event, current_thread
 from unittest.mock import Mock
 
 import pytest
-from watchdog.events import FileCreatedEvent
+from watchdog.events import FileCreatedEvent, FileDeletedEvent
 
 from src.monitoring.commands import Command, Operation
 from src.monitoring.events import SpotlightEvents
@@ -118,7 +118,7 @@ def test_worker_stops_on_storage_failure_and_closes_connection(write_doc, monkey
     queue.task_done()
 
 
-@pytest.mark.parametrize("operation", [op for op in Operation if op != Operation.INDEX])
+@pytest.mark.parametrize("operation", [op for op in Operation if op not in (Operation.INDEX, Operation.DELETE_FILE)])
 def test_worker_rejects_unsupported_commands(operation, docs, monkeypatch):
     indexer = Mock()
     monkeypatch.setattr("src.monitoring.worker.Indexer", lambda: indexer)
@@ -134,3 +134,29 @@ def test_worker_rejects_unsupported_commands(operation, docs, monkeypatch):
     assert queue.unfinished_tasks == 0
     indexer.index_file_result.assert_not_called()
     indexer.sqlite_store.close.assert_called_once_with()
+
+
+def test_worker_deletes_only_missing_files(docs, indexer, write_doc, check_file):
+    gone = write_doc("gone.md", "rent")
+    saved = write_doc("saved.md", "garden")
+    scheduler = DebounceScheduler(0)
+    events = SpotlightEvents(docs, scheduler.dispatcher_queue)
+    for path in (gone, saved):
+        indexer.index_file(path)
+        path.unlink()
+        events.dispatch(FileDeletedEvent(str(path)))
+    assert scheduler.enqueue_ready() == 2
+
+    write_doc("saved.md", "new lease")
+    events.dispatch(FileCreatedEvent(str(saved)))
+    assert scheduler.enqueue_ready() == 1
+    scheduler.work_queue.put(None)
+    worker = Worker(scheduler.work_queue)
+    worker.start()
+    worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert worker.error is None
+    assert scheduler.work_queue.unfinished_tasks == 0
+    check_file(gone, 0, present=False)
+    check_file(saved, 1)
+    assert indexer.sqlite_store.search("lease")

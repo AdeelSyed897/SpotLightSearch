@@ -41,6 +41,10 @@ class Worker(Thread):
                 self.work_queue.task_done()
 
     def _execute(self, indexer: Indexer, command: Command):
+        if command.operation == Operation.DELETE_FILE:
+            indexer.remove_file(command.path, only_if_missing=True)
+            return
+
         if command.operation != Operation.INDEX:
             raise NotImplementedError(f"Unsupported worker operation: {command.operation.name}")
 

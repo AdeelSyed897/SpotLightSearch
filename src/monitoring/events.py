@@ -26,6 +26,10 @@ class SpotlightEvents(FileSystemEventHandler):
         if not event.is_directory:
             self._record(EventType.MODIFIED, event.src_path)
 
+    def on_deleted(self, event):
+        if not event.is_directory:
+            self._record(EventType.DELETED, event.src_path)
+
     def on_moved(self, event):
         if event.is_directory or not event.dest_path:
             return

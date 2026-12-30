@@ -10,7 +10,7 @@ The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
 LanceDB reads have regression coverage. Dispatcher sends eligible events to main through a FIFO.
 Main consolidates pending changes and builds commands for quiet paths.
-The worker executes INDEX commands and stops on unsupported operations. Run `watch.py` from a disposable workspace.
+The worker executes INDEX and DELETE_FILE commands and stops on unsupported operations. Run `watch.py` from a disposable workspace.
 
 ## Completed
 
@@ -121,7 +121,7 @@ then apply the shared proportional recency boost of up to 15%.
 2. **Complete.** Add the dispatcher FIFO and give main exclusive ownership of pending state.
 3. **Complete.** Consolidate events into pending changes and build debounced commands.
 4. **Complete.** Switch the worker FIFO and worker routing to commands together.
-5. Verify absence before automatically removing an indexed file.
+5. **Complete.** Verify absence before automatically removing an indexed file.
 6. Handle directory deletion and protect unrelated or inaccessible subtrees.
 7. Test the complete flow, including replacement saves, failures and shutdown.
 

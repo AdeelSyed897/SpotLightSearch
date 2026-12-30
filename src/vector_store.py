@@ -27,7 +27,7 @@ class VectorStore:
             raise ValueError("Each chunk must have one chunk ID")
 
         if not chunks:
-            self.remove_file(file_path)
+            self.remove_file(str(Path(file_path).resolve()))
             return
 
         if any(len(vector) != 384 for vector in vectors):
@@ -54,7 +54,7 @@ class VectorStore:
             )
         else:
             # Escape single quotes for the SQL filter
-            safe_path = file_path.replace("'", "''")
+            safe_path = str(file_path).replace("'", "''")
 
             self.table.delete(f"file_path = '{safe_path}'")
             self.table.add(records)
@@ -68,12 +68,12 @@ class VectorStore:
 
 
     def remove_file(self, file_path: str):
+        """Delete the exact stored key without following replacement symlinks."""
         self._open_existing_table()
         if self.table is None:
             return
 
-        file_path = str(Path(file_path).resolve())
-        safe_path = file_path.replace("'", "''")
+        safe_path = str(file_path).replace("'", "''")
 
         self.table.delete(
             f"file_path = '{safe_path}'"

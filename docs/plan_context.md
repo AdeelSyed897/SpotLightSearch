@@ -411,6 +411,12 @@ Call `Indexer.remove_file(path)` with the indexed path, even after the file
 has disappeared. It leaves the source file untouched. Repeated calls are safe.
 Directory scans do not automatically remove missing paths.
 
+Watcher deletions use `Indexer.remove_file(path, only_if_missing=True)`. Only a missing leaf
+under an accessible canonical parent qualifies. An existing entry (including
+a dangling symlink) or failed verification preserves the index. Both stores
+delete the same exact key without resolving a replacement symlink. A save
+after verification still needs a later event to refresh the index.
+
 SQLite deletes matching rows from `chunks_fts`, `files_fts` and
 `indexed_files` in one transaction. LanceDB then removes the vectors.
 The two stores cannot commit atomically. Storage errors propagate to the
@@ -431,7 +437,7 @@ Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
 queue commands for quiet paths. The worker calls `Indexer.index_file_result()`
 to distinguish unchanged files, successful writes and recoverable input
-failures. Automatic removal is planned for phases 5 and 6.
+failures. Phase 5 enables automatic file removal. Directory deletion follows in phase 6.
 
 ### Monitoring data structures
 
@@ -447,12 +453,12 @@ dispatcher exits.
 Main builds immutable commands after the debounce window. Repeated edits
 replace the pending INDEX for that path. A file deletion supersedes a pending
 index request, and recreation replaces the deletion with INDEX. A directory
-deletion cancels pending indexes under that directory. These deletion rules
-are tested with synthetic events only. Dispatcher still ignores deletions.
+deletion cancels pending indexes under that directory. Dispatcher still ignores directory
+deletions, so only synthetic events exercise that cancellation rule.
 In phase 4, main sorts ready entries by last event time and puts each
 command directly into the worker FIFO. Main removes the pending entry
-only after the put succeeds. Worker executes INDEX and reports any
-unsupported operation as a fatal error.
+only after the put succeeds. Worker executes INDEX and DELETE_FILE.
+Unsupported operations stop the worker with a fatal error.
 
 | Type | Fields and meaning |
 |---|---|

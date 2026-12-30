@@ -39,7 +39,8 @@ class SQLiteStore:
         self.conn.commit()
 
     def remove_file(self, file_path: str) -> None:
-        path = str(Path(file_path).resolve())
+        """Delete the exact stored key without following replacement symlinks."""
+        path = str(file_path)
         with self.conn:
             self.conn.execute("DELETE FROM chunks_fts WHERE file_path = ?", (path,))
             self.conn.execute("DELETE FROM files_fts WHERE file_path = ?", (path,))
