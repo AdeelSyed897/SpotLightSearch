@@ -9,8 +9,8 @@ for thread responsibilities, shared resources and event flow.
 The user accepted current ranking for this milestone. Revisit the known
 filename and weak-match issues separately. Single-file removal and live
 LanceDB reads have regression coverage. Dispatcher sends eligible events to main through a FIFO.
-Main owns the timestamp dictionary and schedules quiet paths.
-The worker processes queued paths. Run `watch.py` from a disposable workspace.
+Main consolidates pending changes and builds commands for quiet paths.
+The worker executes INDEX commands and stops on unsupported operations. Run `watch.py` from a disposable workspace.
 
 ## Completed
 
@@ -119,8 +119,8 @@ then apply the shared proportional recency boost of up to 15%.
 
 1. **Complete.** Define and test the [monitoring data structures](docs/plan_context.md#monitoring-data-structures).
 2. **Complete.** Add the dispatcher FIFO and give main exclusive ownership of pending state.
-3. Consolidate events into pending changes and build debounced commands.
-4. Switch the worker FIFO and worker routing to commands together.
+3. **Complete.** Consolidate events into pending changes and build debounced commands.
+4. **Complete.** Switch the worker FIFO and worker routing to commands together.
 5. Verify absence before automatically removing an indexed file.
 6. Handle directory deletion and protect unrelated or inaccessible subtrees.
 7. Test the complete flow, including replacement saves, failures and shutdown.

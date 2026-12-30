@@ -1,19 +1,19 @@
 import logging
 from contextlib import closing
-from pathlib import Path
 from queue import Queue
 from threading import Thread
 
 from src.indexer import Indexer
+from src.monitoring.commands import Command, Operation
 
 
 logger = logging.getLogger(__name__)
 
 #Thread inheritance python class
 class Worker(Thread):
-    """Consume paths sequentially until main queues None or indexing fails."""
+    """Consume commands sequentially until main queues None or indexing fails."""
 
-    def __init__(self, work_queue: Queue[Path | None]):
+    def __init__(self, work_queue: Queue[Command | None]):
         #super call is to make sure we get all the thread fucnionality from the library
         super().__init__(name="worker")
         #no que() because it's sharing with main
@@ -31,13 +31,19 @@ class Worker(Thread):
 
     def _consume(self, indexer: Indexer):
         while True:
-            path = self.work_queue.get()
+            command = self.work_queue.get()
             try:
-                if path is None:  # Main requested shutdown.
+                if command is None:  # Main requested shutdown.
                     return
 
-                result = indexer.index_file_result(path)
-                if result.error is not None:
-                    logger.warning("Could not index %s: %s", path, result.error)
+                self._execute(indexer, command)
             finally:
                 self.work_queue.task_done()
+
+    def _execute(self, indexer: Indexer, command: Command):
+        if command.operation != Operation.INDEX:
+            raise NotImplementedError(f"Unsupported worker operation: {command.operation.name}")
+
+        result = indexer.index_file_result(command.path)
+        if result.error is not None:
+            logger.warning("Could not index %s: %s", command.path, result.error)

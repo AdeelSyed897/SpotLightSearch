@@ -429,25 +429,30 @@ The [Watchdog plan](watchdog-plan.md) describes thread ownership, event
 flow and known limitations. Watchdog is pinned in requirements.txt.
 Dispatcher callbacks live in `src/monitoring/events.py`. Main uses
 `DebounceScheduler.enqueue_ready()` in `src/monitoring/scheduler.py` to
-transfer quiet paths into the FIFO. The worker calls `Indexer.index_file_result()`
+queue commands for quiet paths. The worker calls `Indexer.index_file_result()`
 to distinguish unchanged files, successful writes and recoverable input
 failures. Automatic removal is planned for phases 5 and 6.
 
 ### Monitoring data structures
 
 Phase 1 defines the types in [commands.py](../src/monitoring/commands.py).
-Phase 2 gives main exclusive ownership of the timestamp dictionary.
-Dispatcher publishes events to a thread-safe FIFO. Main consumes a batch
-before each debounce pass, using the original receipt times. Worker still
-receives paths. Shutdown drains accepted events after dispatcher exits.
-
-    Dispatcher → Queue[FileEvent] → Main → dict[Path, float]
-    Main → Queue[Path | None] → Worker → Indexer
-
-Phases 3 and 4 will introduce the following flow.
+Main exclusively owns the pending dictionary. Dispatcher publishes events
+to a thread-safe FIFO. Main consumes a batch before each debounce pass,
+using the original receipt times. Shutdown drains accepted events after
+dispatcher exits.
 
     Dispatcher → Queue[FileEvent] → Main → dict[Path, PendingChange]
-    Main → Queue[Command | None] → Worker → Indexer
+    Main → enqueue_ready() → Queue[Command | None] → Worker → Indexer
+
+Main builds immutable commands after the debounce window. Repeated edits
+replace the pending INDEX for that path. A file deletion supersedes a pending
+index request, and recreation replaces the deletion with INDEX. A directory
+deletion cancels pending indexes under that directory. These deletion rules
+are tested with synthetic events only. Dispatcher still ignores deletions.
+In phase 4, main sorts ready entries by last event time and puts each
+command directly into the worker FIFO. Main removes the pending entry
+only after the put succeeds. Worker executes INDEX and reports any
+unsupported operation as a fatal error.
 
 | Type | Fields and meaning |
 |---|---|
@@ -460,7 +465,8 @@ and `DELETE_DIRECTORY`. The enum reserves `MOVE_FILE`, `MOVE_DIRECTORY`
 and `RECONCILE` for later. Defining a command does not enable it.
 
 For a move from A to B, dispatcher records `path=A, destination=B`.
-Main keys the pending change by B and retains `source=A`. Worker would
+Main currently schedules INDEX for B. Once move routing is implemented,
+main will retain `source=A` in the entry keyed by B. Worker would
 receive `path=B, source=A`. An earlier edit can set `content_changed=True`
 so the move refreshes the content. A false flag alone cannot establish
 that stored embeddings are safe to reuse. Only move events accept and

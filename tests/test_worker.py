@@ -1,8 +1,10 @@
 from threading import Event, current_thread
 from unittest.mock import Mock
 
+import pytest
 from watchdog.events import FileCreatedEvent
 
+from src.monitoring.commands import Command, Operation
 from src.monitoring.events import SpotlightEvents
 from src.monitoring.scheduler import DebounceScheduler
 from src.monitoring.worker import Worker
@@ -22,7 +24,7 @@ def test_worker_indexes_fifo_and_continues_after_bad_input(docs, write_doc, capl
         for path in [good, bad, empty]:
             events.dispatch(FileCreatedEvent(str(path)))
         assert scheduler.enqueue_ready() == 3
-        scheduler.work_queue.put(good)
+        scheduler.work_queue.put(Command(Operation.INDEX, good))
     finally:
         scheduler.work_queue.put(None)
         worker.join(timeout=10)
@@ -46,7 +48,7 @@ def test_worker_indexes_fifo_and_continues_after_bad_input(docs, write_doc, capl
         store.close()
 
 
-def test_main_can_queue_paths_during_worker_initialization(docs, monkeypatch):
+def test_main_can_queue_commands_during_worker_initialization(docs, monkeypatch):
     scheduler = DebounceScheduler(debounceBuffer=0)
     events = SpotlightEvents(docs, scheduler.dispatcher_queue)
     initializing = Event()
@@ -95,7 +97,7 @@ def test_worker_stops_on_storage_failure_and_closes_connection(write_doc, monkey
     queue = DebounceScheduler().work_queue
     worker = Worker(queue)
     path = write_doc("report.txt", "report")
-    queue.put(path)
+    queue.put(Command(Operation.INDEX, path))
     queue.put(None)
     closed = []
     close = SQLiteStore.close
@@ -114,3 +116,21 @@ def test_worker_stops_on_storage_failure_and_closes_connection(write_doc, monkey
     assert queue.unfinished_tasks == 1
     assert queue.get_nowait() is None
     queue.task_done()
+
+
+@pytest.mark.parametrize("operation", [op for op in Operation if op != Operation.INDEX])
+def test_worker_rejects_unsupported_commands(operation, docs, monkeypatch):
+    indexer = Mock()
+    monkeypatch.setattr("src.monitoring.worker.Indexer", lambda: indexer)
+    queue = DebounceScheduler().work_queue
+    source = docs / "old" if operation in (Operation.MOVE_FILE, Operation.MOVE_DIRECTORY) else None
+    queue.put(Command(operation, docs / "target", source))
+    worker = Worker(queue)
+    worker.start()
+    worker.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert worker.error == f"NotImplementedError: Unsupported worker operation: {operation.name}"
+    assert queue.unfinished_tasks == 0
+    indexer.index_file_result.assert_not_called()
+    indexer.sqlite_store.close.assert_called_once_with()

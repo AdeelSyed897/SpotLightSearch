@@ -1,8 +1,8 @@
 # Watchdog plan
 
 Dispatcher sends creates, edits and moves with eligible destinations to
-main through a FIFO. Main alone owns the pending timestamp dictionary.
-Worker consumes paths from a second FIFO. Run `watch.py <directory>` in the
+main through a FIFO. Main alone owns the pending change dictionary.
+Worker consumes commands from a second FIFO. Run `watch.py <directory>` in the
 foreground. Search runs separately with its own connections.
 
 See [monitoring data structures](plan_context.md#monitoring-data-structures)
@@ -17,8 +17,8 @@ processing code at startup. The dispatcher runs that code for each event.
 |---|---|
 | Emitter | Translate macOS FSEvents notifications into events on Watchdog’s internal queue. |
 | Dispatcher | Consume events from Watchdog’s queue. Filter by root, ignored directories and supported extensions. Publish timestamped file events to main. |
-| Main | Start the emitter and dispatcher through Watchdog and supervise the worker. Check debounce deadlines, enqueue ready paths and coordinate shutdown. |
-| Worker | Create and reuse one Indexer, embedding model and set of database connections. Block on the FIFO, process one path at a time and report failures. |
+| Main | Start the emitter and dispatcher through Watchdog and supervise the worker. Check debounce deadlines, enqueue ready commands and coordinate shutdown. |
+| Worker | Create and reuse one Indexer, embedding model and set of database connections. Block on the FIFO, process one command at a time and report failures. |
 
 ## Shared resources
 
@@ -26,8 +26,8 @@ processing code at startup. The dispatcher runs that code for each event.
 |---|---|---|---|
 | Watchdog event queue | Emitter | Dispatcher | Managed by Watchdog |
 | Dispatcher FIFO of `FileEvent` | Dispatcher | Main | Thread-safe `queue.Queue` |
-| `pending_files[path] = last_event_time` | Main | Main | Exclusive ownership |
-| Worker FIFO of paths | Main | Worker | Thread-safe `queue.Queue` |
+| `pending_files[path] = PendingChange(...)` | Main | Main | Exclusive ownership |
+| Worker FIFO of `Command` or `None` | Main | Worker | Thread-safe `queue.Queue` |
 | Fatal error | Worker | Main | Read `worker.error` after joining worker |
 
 The worker never touches the pending dictionary. The dispatcher never
@@ -42,11 +42,14 @@ touches the worker FIFO. Only the worker uses the watcher’s Indexer.
    events waiting at the start of the pass. Later arrivals wait until the
    next pass. Repeated saves update only the affected path’s timestamp.
    For moves, main currently schedules only the destination. Paths quiet
-   for 500 ms by default enter the worker FIFO oldest timestamp first.
+   for 500 ms by default become immutable commands, oldest timestamp first.
+   Main queues each command directly and then removes its pending entry.
+   Dispatcher still ignores deletions.
    Both queues are unbounded, so sustained bursts can grow the backlog.
-4. The worker waits on `get()` and passes each path to the Indexer. The
+4. The worker waits on `get()` and passes each INDEX command’s path to the Indexer. The
    Indexer handles validation, unchanged-file skips and storage writes.
-   The worker calls `task_done()` after each job and waits again.
+   An unsupported operation stops the worker with a fatal error. Worker
+   calls `task_done()` for every item it takes, including `None`.
 5. Subsequent searches read committed changes from SQLite and LanceDB.
    The two stores commit independently.
 
@@ -59,12 +62,12 @@ We accept duplicate jobs and temporary stale results for the first version.
 ## Worker lifecycle
 
 Main starts worker and proceeds immediately to start the emitter and
-dispatcher. The FIFO holds paths while worker initializes its Indexer.
+dispatcher. The FIFO holds commands while worker initializes its Indexer.
 Worker logs recoverable file failures and continues. On fatal failure,
 including initialization failure, worker saves the error and exits.
 Main checks `worker.is_alive()` during scheduling. If worker exits
 unexpectedly, main stops scheduling, joins worker and reports the error
-and outstanding work. Queued paths are held in memory only.
+and outstanding work. Queued commands are held in memory only.
 
 ## Shutdown and rollout
 
